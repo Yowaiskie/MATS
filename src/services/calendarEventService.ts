@@ -8,6 +8,10 @@ import {
   updateDoc
 } from 'firebase/firestore'
 import { db } from '../firebase/config.ts'
+import {
+  DEFAULT_CALENDAR_EVENT_COLOR,
+  isValidCalendarEventColor
+} from '../constants/calendarEventColors.ts'
 import type { CalendarEvent, CalendarEventInput } from '../types/calendarEvent.ts'
 
 const COLLECTION_NAME = 'calendarEvents'
@@ -20,6 +24,9 @@ function sanitizeInput(input: CalendarEventInput) {
   const endTime = input.endTime?.trim() || ''
   const location = input.location?.trim() || ''
   const notes = input.notes?.trim() || ''
+  const color = isValidCalendarEventColor(input.color)
+    ? input.color
+    : DEFAULT_CALENDAR_EVENT_COLOR
 
   return {
     title,
@@ -28,7 +35,8 @@ function sanitizeInput(input: CalendarEventInput) {
     startTime,
     endTime,
     location,
-    notes
+    notes,
+    color
   }
 }
 

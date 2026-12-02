@@ -1,3 +1,7 @@
+import {
+  isValidCalendarEventColor,
+  type CalendarEventColorId
+} from '../constants/calendarEventColors.ts'
 import type { CalendarEvent } from '../types/calendarEvent.ts'
 import type { Event, EventTask } from '../types/event.ts'
 import type { Member } from '../types/member.ts'
@@ -14,6 +18,7 @@ export interface DashboardCalendarItem {
   timeRange?: string
   location?: string
   notes?: string
+  color?: CalendarEventColorId
   status?: string
   priority?: string
   eventId?: string
@@ -154,6 +159,7 @@ export function expandStandaloneCalendarEventToItems(
       timeRange,
       location: event.location?.trim() || undefined,
       notes: event.notes?.trim() || undefined,
+      color: isValidCalendarEventColor(event.color) ? event.color : undefined,
       calendarEventId: event.id,
       isStandaloneCalendarEvent: true,
       canOpenLink: false
