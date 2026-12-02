@@ -1,5 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {
+  CALENDAR_EVENT_COLORS,
+  DEFAULT_CALENDAR_EVENT_COLOR,
+  LITURGICAL_CALENDAR_EVENT_COLORS,
+  OTHER_CALENDAR_EVENT_COLORS,
+  getCalendarEventColorPreset,
+  isValidCalendarEventColor
+} from '../src/constants/calendarEventColors.ts'
 import type { CalendarEvent } from '../src/types/calendarEvent.ts'
 import type { Event, EventTask } from '../src/types/event.ts'
 import type { Member } from '../src/types/member.ts'
@@ -168,5 +176,42 @@ test('dashboardCalendar utilities', async (t) => {
 
     const empty = expandStandaloneCalendarEventToItems({ ...standalone, startDate: 'invalid' })
     assert.equal(empty.length, 0)
+  })
+
+  await t.test('preserves valid liturgical and other colors on standalone calendar events and falls back safely', () => {
+    assert.equal(LITURGICAL_CALENDAR_EVENT_COLORS.length, 6)
+    assert.equal(OTHER_CALENDAR_EVENT_COLORS.length, 4)
+    assert.equal(CALENDAR_EVENT_COLORS.length, 10)
+
+    for (const preset of CALENDAR_EVENT_COLORS) {
+      assert.equal(isValidCalendarEventColor(preset.id), true)
+      assert.ok(preset.label.length > 0)
+      assert.ok(preset.description.length > 0)
+      assert.ok(preset.hex.startsWith('#'))
+    }
+
+    assert.equal(isValidCalendarEventColor('neon-pink'), false)
+    assert.equal(getCalendarEventColorPreset('unknown').id, DEFAULT_CALENDAR_EVENT_COLOR)
+    assert.equal(getCalendarEventColorPreset('purple').shortLabel, 'Violet / Purple')
+
+    const coloredEvent: CalendarEvent = {
+      id: 'cal-lit-1',
+      title: 'First Sunday of Advent',
+      startDate: '2026-11-29',
+      color: 'purple',
+      createdByUid: 'admin-1',
+      createdByName: 'Admin',
+      createdAt: null,
+      updatedAt: null
+    }
+    const expanded = expandStandaloneCalendarEventToItems(coloredEvent)
+    assert.equal(expanded.length, 1)
+    assert.equal(expanded[0].color, 'purple')
+
+    const invalidColored = expandStandaloneCalendarEventToItems({
+      ...coloredEvent,
+      color: 'invalid-color' as CalendarEvent['color']
+    })
+    assert.equal(invalidColored[0].color, undefined)
   })
 })

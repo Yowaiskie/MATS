@@ -7,6 +7,11 @@ import { dashboardService } from '@/services/dashboardService'
 import { scheduleService } from '@/services/scheduleService'
 import { calendarEventService } from '@/services/calendarEventService'
 import { CalendarEventModal } from '@/features/dashboard/components/CalendarEventModal'
+import {
+  DEFAULT_CALENDAR_EVENT_COLOR,
+  getCalendarEventColorPreset,
+  type CalendarEventColorId
+} from '@/constants/calendarEventColors'
 import type { CalendarEvent, CalendarEventInput } from '@/types/calendarEvent'
 import type { Member } from '@/types/member'
 import type { Schedule } from '@/types/schedule'
@@ -418,7 +423,15 @@ export const DashboardCalendarCard: React.FC<DashboardCalendarCardProps> = ({
           <div className="grid grid-cols-7 gap-1">
             {gridCells.map(cell => {
               const dayItems = itemsByDate[cell.dateStr] || []
-              const hasEvent = dayItems.some(i => i.type === 'event')
+              const dayEvents = dayItems.filter(i => i.type === 'event')
+              const distinctEventColors: CalendarEventColorId[] = []
+              for (const evItem of dayEvents) {
+                const colorId: CalendarEventColorId = evItem.color || DEFAULT_CALENDAR_EVENT_COLOR
+                if (!distinctEventColors.includes(colorId)) {
+                  distinctEventColors.push(colorId)
+                  if (distinctEventColors.length >= 3) break
+                }
+              }
               const hasTask = dayItems.some(i => i.type === 'task')
               const hasMass = dayItems.some(i => i.type === 'mass')
               const isToday = cell.dateStr === parishToday
@@ -443,13 +456,30 @@ export const DashboardCalendarCard: React.FC<DashboardCalendarCardProps> = ({
                     {cell.day}
                   </span>
                   <div className="flex items-center justify-center gap-1 h-2.5">
-                    {hasEvent && (
-                      <span
-                        className={`h-2 w-2 rounded-full mats-cal-dot ${
-                          isSelected ? 'mats-cal-dot-selected' : 'bg-indigo-500 mats-cal-dot-event'
-                        }`}
-                      />
-                    )}
+                    {distinctEventColors.map(colorId => {
+                      const isDefaultColor = colorId === DEFAULT_CALENDAR_EVENT_COLOR
+                      if (isDefaultColor) {
+                        return (
+                          <span
+                            key={`ev-${colorId}`}
+                            className={`h-2 w-2 rounded-full mats-cal-dot ${
+                              isSelected ? 'mats-cal-dot-selected' : 'bg-indigo-500 mats-cal-dot-event'
+                            }`}
+                          />
+                        )
+                      }
+                      const preset = getCalendarEventColorPreset(colorId)
+                      return (
+                        <span
+                          key={`ev-${colorId}`}
+                          title={`${preset.label} — ${preset.description}`}
+                          className={`h-2 w-2 rounded-full mats-cal-dot mats-cal-dot-custom ${
+                            isSelected ? 'ring-1 ring-white/90' : ''
+                          }`}
+                          style={{ backgroundColor: preset.hex }}
+                        />
+                      )
+                    })}
                     {hasTask && (
                       <span
                         className={`h-2 w-2 rounded-full mats-cal-dot ${
@@ -528,20 +558,34 @@ export const DashboardCalendarCard: React.FC<DashboardCalendarCardProps> = ({
                   }
                 }
                 const style = styleMap[item.type]
+                const colorPreset =
+                  item.isStandaloneCalendarEvent
+                    ? getCalendarEventColorPreset(item.color)
+                    : null
+                const cardBorderClass = colorPreset ? colorPreset.borderClass : style.border
+                const cardBadgeClass = colorPreset ? colorPreset.badgeClass : style.badgeBg
 
                 return (
                   <div
                     key={item.id}
-                    className={`rounded-2xl bg-white border border-slate-200/80 border-l-4 ${style.border} p-3 space-y-1.5 shadow-2xs`}
+                    className={`rounded-2xl bg-white border border-slate-200/80 border-l-4 ${cardBorderClass} p-3 space-y-1.5 shadow-2xs`}
                   >
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${style.badgeBg}`}>
+                        <span className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${cardBadgeClass}`}>
                           {style.label}
                         </span>
-                        {item.isStandaloneCalendarEvent && (
-                          <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                            Calendar Note
+                        {item.isStandaloneCalendarEvent && colorPreset && (
+                          <span
+                            title={`${colorPreset.label} — ${colorPreset.description}`}
+                            className={`inline-flex items-center gap-1 text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${colorPreset.badgeClass}`}
+                          >
+                            <span
+                              className="h-1.5 w-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: colorPreset.hex }}
+                              aria-hidden="true"
+                            />
+                            {colorPreset.shortLabel}
                           </span>
                         )}
                         {item.isSharedByAdmin && !item.canOpenLink && !item.isStandaloneCalendarEvent && (

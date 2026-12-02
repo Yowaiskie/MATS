@@ -1,3 +1,5 @@
+import type { CalendarEventColorId } from '../constants/calendarEventColors.ts'
+
 export interface CalendarEvent {
   id: string
   title: string
@@ -7,6 +9,7 @@ export interface CalendarEvent {
   endTime?: string // Optional HH:mm
   location?: string
   notes?: string
+  color?: CalendarEventColorId
   createdByUid: string
   createdByName: string
   createdAt: unknown
@@ -21,4 +24,5 @@ export interface CalendarEventInput {
   endTime?: string
   location?: string
   notes?: string
+  color?: CalendarEventColorId
 }

@@ -524,6 +524,10 @@
     box-shadow: 0 0 6px rgba(129, 140, 248, 0.55);
   }
 
+  html.dark .mats-cal-dot-custom {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25), 0 0 5px rgba(255, 255, 255, 0.2);
+  }
+
   html.dark .mats-cal-dot-task {
     background-color: #fbbf24 !important;
     box-shadow: 0 0 6px rgba(251, 191, 36, 0.55);

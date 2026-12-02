@@ -565,7 +565,8 @@ service cloud.firestore {
       (!('startTime' in request.resource.data) || request.resource.data.startTime == null || isValidString(request.resource.data.startTime, 0, 10)) &&
       (!('endTime' in request.resource.data) || request.resource.data.endTime == null || isValidString(request.resource.data.endTime, 0, 10)) &&
       (!('location' in request.resource.data) || request.resource.data.location == null || isValidString(request.resource.data.location, 0, 200)) &&
-      (!('notes' in request.resource.data) || request.resource.data.notes == null || isValidString(request.resource.data.notes, 0, 1000));
+      (!('notes' in request.resource.data) || request.resource.data.notes == null || isValidString(request.resource.data.notes, 0, 1000)) &&
+      (!('color' in request.resource.data) || request.resource.data.color == null || request.resource.data.color in ['green', 'white', 'purple', 'red', 'rose', 'blue', 'indigo', 'teal', 'orange', 'slate']);
       allow delete: if isAuthenticated() && (
         isSuperAdmin() || hasPermission('canManageEvents')
       );
