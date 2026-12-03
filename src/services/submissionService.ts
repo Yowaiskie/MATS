@@ -248,6 +248,19 @@ export function validateSubmission(
   }
 }
 
+function getEffectiveRequestedScheduleIds(sub: ScheduleSubmission): string[] {
+  const reqSet = new Set(sub.requestedScheduleIds || [])
+  for (const summary of sub.slotSummaries || []) {
+    const summaryIds = summary.scheduleIds || []
+    if (summaryIds.some(id => reqSet.has(id))) {
+      for (const id of summaryIds) {
+        reqSet.add(id)
+      }
+    }
+  }
+  return Array.from(reqSet)
+}
+
 export const submissionService = {
   getSubmissionId,
   validateSubmission,
@@ -916,7 +929,7 @@ export const submissionService = {
       // Also discover any untagged/legacy schedules referenced in submissions' requestedScheduleIds
       for (const sub of allPublicationSubs) {
         if (sub.status !== 'pending' && sub.status !== 'approved') continue
-        for (const reqId of sub.requestedScheduleIds || []) {
+        for (const reqId of getEffectiveRequestedScheduleIds(sub)) {
           if (scheduleMapPre.has(reqId)) continue
           const raw = (firestoreInstance as any).getDoc('schedules', reqId)
           if (raw) {
@@ -971,7 +984,7 @@ export const submissionService = {
       const missingRequestedIds = new Set<string>()
       for (const sub of allPublicationSubs) {
         if (sub.status !== 'pending' && sub.status !== 'approved') continue
-        for (const reqId of sub.requestedScheduleIds || []) {
+        for (const reqId of getEffectiveRequestedScheduleIds(sub)) {
           if (!scheduleMapPre.has(reqId)) missingRequestedIds.add(reqId)
         }
       }
@@ -1095,6 +1108,11 @@ export const submissionService = {
       }
 
       // 3. SLICE SCHEDULES AND BUILD TARGET ROSTERS
+      const effectiveIdsBySubId = new Map<string, Set<string>>()
+      for (const sub of [...transactionalApprovedSubs, ...transactionalPendingSubs]) {
+        effectiveIdsBySubId.set(sub.id, new Set(getEffectiveRequestedScheduleIds(sub)))
+      }
+
       const futureSchedulesToUpdate = new Map<string, string[]>()
       const changedSchedulesToWrite = new Map<string, string[]>()
       let preservedHistoricalCount = 0
@@ -1108,10 +1126,10 @@ export const submissionService = {
         // Start with existing assigned members
         const existingList = [...(sched.assignedMembers || [])]
         const matchingApprovedSubs = transactionalApprovedSubs
-          .filter(sub => (sub.requestedScheduleIds || []).includes(schedId))
+          .filter(sub => effectiveIdsBySubId.get(sub.id)?.has(schedId))
           .sort((a, b) => (a.submittedAt || '').localeCompare(b.submittedAt || ''))
         const matchingPendingSubs = transactionalPendingSubs
-          .filter(sub => (sub.requestedScheduleIds || []).includes(schedId))
+          .filter(sub => effectiveIdsBySubId.get(sub.id)?.has(schedId))
           .sort((a, b) => (a.submittedAt || '').localeCompare(b.submittedAt || ''))
 
         const nextList = [...existingList]
@@ -1251,14 +1269,28 @@ export const submissionService = {
       const nowIso = new Date().toISOString()
       for (const sub of transactionalPendingSubs) {
         const subRef = getDocumentRef(firestoreInstance, SUBMISSIONS_COLLECTION, sub.id)
+        const healedIds = Array.from(effectiveIdsBySubId.get(sub.id) || sub.requestedScheduleIds || [])
+        const shouldHealIds = healedIds.length > (sub.requestedScheduleIds?.length || 0) && healedIds.length <= 50
         transaction.update(subRef, {
           status: 'approved',
+          ...(shouldHealIds ? { requestedScheduleIds: healedIds } : {}),
           reviewedBy: reviewerIdentifier,
           reviewedAt: nowIso,
           effectiveDate,
           updatedAt: serverTimestamp()
         })
         approvedMemberIds.push(sub.memberId)
+      }
+
+      for (const sub of transactionalApprovedSubs) {
+        const healedIds = Array.from(effectiveIdsBySubId.get(sub.id) || sub.requestedScheduleIds || [])
+        if (healedIds.length > (sub.requestedScheduleIds?.length || 0) && healedIds.length <= 50) {
+          const subRef = getDocumentRef(firestoreInstance, SUBMISSIONS_COLLECTION, sub.id)
+          transaction.update(subRef, {
+            requestedScheduleIds: healedIds,
+            updatedAt: serverTimestamp()
+          })
+        }
       }
 
       const existingSubmitted = new Set(publication.submittedMembers || [])

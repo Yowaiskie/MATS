@@ -935,13 +935,22 @@ export const PublicSchedulePage: React.FC = () => {
         }
       })
 
+      // Ensure requestedScheduleIds always includes every schedule occurrence of each
+      // selected pattern so partial pre-fills from manual assignments cannot drop future dates.
+      const normalizedRequestedScheduleIds = Array.from(
+        new Set([
+          ...selectedScheduleIds,
+          ...selectedPatterns.flatMap(p => p.scheduleIds)
+        ])
+      )
+
       const newSubmission = await submissionService.createPendingSubmission(
         {
           publicationId: publication.id,
           memberId: selectedMemberId,
           memberName: selectedMember ? getFullName(selectedMember) : selectedMemberName,
           memberRank: selectedMember?.rank || '',
-          requestedScheduleIds: Array.from(selectedScheduleIds),
+          requestedScheduleIds: normalizedRequestedScheduleIds,
           slotSummaries
         },
         {

@@ -893,14 +893,29 @@ export const scheduleService = {
       // 3b. Update member submission doc if present (preserving 'approved' status)
       if (submission) {
         const newlySelectedIds = selections.filter(s => s.isSelected).map(s => s.scheduleId)
-        transaction.update(subRef, {
+        const selectedSet = new Set(newlySelectedIds)
+        const submissionUpdate: Record<string, any> = {
           status: 'approved',
           requestedScheduleIds: newlySelectedIds,
           effectiveDate,
           reviewedBy: reviewerIdentifier,
           reviewedAt: nowIso,
           updatedAt: serverTimestamp()
-        })
+        }
+        if (Array.isArray(submission.slotSummaries)) {
+          submissionUpdate.slotSummaries = (submission.slotSummaries as Array<{ scheduleIds?: string[]; [key: string]: unknown }>)
+            .map(summary => {
+              const remainingIds = (summary.scheduleIds || []).filter((id: string) => selectedSet.has(id))
+              if (remainingIds.length === 0) return null
+              return {
+                ...summary,
+                scheduleIds: remainingIds,
+                datesCount: remainingIds.length
+              }
+            })
+            .filter(Boolean)
+        }
+        transaction.update(subRef, submissionUpdate)
       }
 
       // 3c. Update publication submittedMembers if requested
