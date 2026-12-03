@@ -8,7 +8,7 @@ import { scheduleService } from '@/services/scheduleService'
 import { memberService } from '@/services/memberService'
 import { submissionService } from '@/services/submissionService'
 import { autoAssignService, type AutoAssignResult } from '@/services/autoAssignService'
-import { isSundayOrAnticipatedMass, isSundaySlotSummary, isBaptismSchedule, formatTime12Hour, isMemberEligibleForPublication } from '@/utils/scheduleUtils'
+import { isSundayOrAnticipatedMass, isSundaySlotSummary, isBaptismSchedule, formatTime12Hour, isMemberEligibleForPublication, isHistoricalScheduleOccurrence, getParishTodayDate } from '@/utils/scheduleUtils'
 import { getFullName } from '@/utils/member'
 import { useAuth } from '@/features/authentication/AuthContext'
 import { AdminEditMemberScheduleModal } from './AdminEditMemberScheduleModal'
@@ -193,6 +193,9 @@ export const ManageSubmissionsModal: React.FC<ManageSubmissionsModalProps> = ({
     if (!publication) return []
     const submittedSet = new Set(publication.submittedMembers || [])
     const pendingSubsMap = new Map(submissions.filter(s => s.status === 'pending').map(s => [s.memberId, s]))
+    const todayStr = getParishTodayDate()
+    const upcomingSchedules = schedules.filter(s => !isHistoricalScheduleOccurrence(s, todayStr, 'Asia/Manila'))
+    const effectiveSchedules = upcomingSchedules.length > 0 ? upcomingSchedules : schedules
 
     return members.map(member => {
       let sundaysCount = 0
@@ -200,7 +203,7 @@ export const ManageSubmissionsModal: React.FC<ManageSubmissionsModalProps> = ({
       const assignedIds: string[] = []
       const slotsMap = new Map<string, GroupedMemberSlot>()
 
-      schedules.forEach(s => {
+      effectiveSchedules.forEach(s => {
         if (s.assignedMembers?.includes(member.id)) {
           assignedIds.push(s.id)
           if (isBaptismSchedule(s)) {

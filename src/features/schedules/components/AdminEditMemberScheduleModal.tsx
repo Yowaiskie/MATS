@@ -142,6 +142,8 @@ export const AdminEditMemberScheduleModal: React.FC<Props> = ({
     }
 
     const patternMap = new Map<string, ScheduleSlotPattern>()
+    const referenceDate = effectiveDate || getParishTodayDate()
+    const hasUpcomingInPub = schedules.some(s => !isHistoricalScheduleOccurrence(s, referenceDate, 'Asia/Manila'))
 
     schedules.forEach(s => {
       const [y, m, d] = s.date.split('-').map(Number)
@@ -171,19 +173,22 @@ export const AdminEditMemberScheduleModal: React.FC<Props> = ({
       const pattern = patternMap.get(patternId)!
       pattern.scheduleIds.push(s.id)
 
-      s.assignedMembers?.forEach(memId => {
-        if (!pattern.assignedMemberIds.includes(memId)) {
-          pattern.assignedMemberIds.push(memId)
-        }
-      })
+      const isHistorical = isHistoricalScheduleOccurrence(s, referenceDate, 'Asia/Manila')
+      if (!hasUpcomingInPub || !isHistorical) {
+        s.assignedMembers?.forEach(memId => {
+          if (!pattern.assignedMemberIds.includes(memId)) {
+            pattern.assignedMemberIds.push(memId)
+          }
+        })
 
-      // Also include servers with provisional submissions for this schedule
-      activeSubmissions.forEach(sub => {
-        if (sub.status === 'rejected') return
-        if (sub.requestedScheduleIds?.includes(s.id) && !pattern.assignedMemberIds.includes(sub.memberId)) {
-          pattern.assignedMemberIds.push(sub.memberId)
-        }
-      })
+        // Also include servers with provisional submissions for this upcoming schedule
+        activeSubmissions.forEach(sub => {
+          if (sub.status === 'rejected') return
+          if (sub.requestedScheduleIds?.includes(s.id) && !pattern.assignedMemberIds.includes(sub.memberId)) {
+            pattern.assignedMemberIds.push(sub.memberId)
+          }
+        })
+      }
     })
 
     const allPatterns = Array.from(patternMap.values())
@@ -204,7 +209,7 @@ export const AdminEditMemberScheduleModal: React.FC<Props> = ({
       sundayPatterns: allPatterns.filter(p => p.isSunday),
       weekdayPatterns: allPatterns.filter(p => !p.isSunday)
     }
-  }, [schedules, publication, activeSubmissions])
+  }, [schedules, publication, activeSubmissions, effectiveDate])
 
   // Populate draft selected slots when selected member or schedules change
   useEffect(() => {
@@ -213,24 +218,33 @@ export const AdminEditMemberScheduleModal: React.FC<Props> = ({
       return
     }
 
+    const referenceDate = effectiveDate || getParishTodayDate()
+    const upcomingSchedules = schedules.filter(s => !isHistoricalScheduleOccurrence(s, referenceDate, 'Asia/Manila'))
+    const effectiveSchedules = upcomingSchedules.length > 0 ? upcomingSchedules : schedules
+    const effectiveIdSet = new Set(effectiveSchedules.map(s => s.id))
+
     const initialAssigned = new Set<string>()
-    schedules.forEach(s => {
+    effectiveSchedules.forEach(s => {
       if (s.assignedMembers?.includes(selectedMemberId)) {
         initialAssigned.add(s.id)
       }
     })
 
-    // Also include requested schedule IDs from member's provisional or existing submission
+    // Also include requested schedule IDs from member's provisional or existing submission (upcoming only on active cycles)
     const memberSub = activeSubmissions.find(sub => sub.memberId === selectedMemberId && sub.status !== 'rejected')
     if (memberSub?.requestedScheduleIds) {
-      memberSub.requestedScheduleIds.forEach(id => initialAssigned.add(id))
+      memberSub.requestedScheduleIds.forEach(id => {
+        if (effectiveIdSet.has(id)) {
+          initialAssigned.add(id)
+        }
+      })
     }
 
     setSelectedScheduleIds(initialAssigned)
 
     const isAlreadySubmitted = publication?.submittedMembers?.includes(selectedMemberId) || Boolean(memberSub)
     setMarkAsSubmitted(isAlreadySubmitted || initialAssigned.size > 0)
-  }, [selectedMemberId, schedules, publication, activeSubmissions])
+  }, [selectedMemberId, schedules, publication, activeSubmissions, effectiveDate])
 
   // Count current draft selections
   const selectedSundayCount = useMemo(() => {
