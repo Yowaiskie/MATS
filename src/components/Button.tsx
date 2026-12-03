@@ -1,7 +1,7 @@
 import React from 'react'
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger' | 'success' | 'ghost' | 'outline' | 'purple'
+  variant?: 'primary' | 'secondary' | 'danger' | 'warning' | 'success' | 'ghost' | 'outline' | 'purple'
   size?: 'xs' | 'sm' | 'md' | 'dense' | 'default' | 'public'
   loading?: boolean
   loadingText?: string
@@ -39,6 +39,8 @@ export const Button: React.FC<ButtonProps> = ({
       'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/80 shadow-2xs active:scale-98',
     danger:
       'bg-rose-600 hover:bg-rose-700 text-white shadow-sm shadow-rose-500/25 ring-1 ring-rose-700/20 active:scale-98',
+    warning:
+      'bg-amber-600 hover:bg-amber-700 text-white shadow-sm shadow-amber-500/25 ring-1 ring-amber-700/20 active:scale-98',
     success:
       'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-500/25 ring-1 ring-emerald-700/20 active:scale-98',
     purple:
