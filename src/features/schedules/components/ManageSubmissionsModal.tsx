@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react'
 import type { SchedulePublication } from '@/types/publication'
 import type { Member } from '@/types/member'
 import type { Schedule } from '@/types/schedule'
-import type { ScheduleSubmission, CycleConflictItem } from '@/types/submission'
+import type { ScheduleSubmission, CycleConflictItem, CycleFinalizationResult } from '@/types/submission'
 import { publicationService } from '@/services/publicationService'
 import { scheduleService } from '@/services/scheduleService'
 import { memberService } from '@/services/memberService'
@@ -80,6 +80,7 @@ export const ManageSubmissionsModal: React.FC<ManageSubmissionsModalProps> = ({
   const [showCycleFinalizeConfirm, setShowCycleFinalizeConfirm] = useState(false)
   const [cycleConflicts, setCycleConflicts] = useState<CycleConflictItem[] | null>(null)
   const [isFinalizingCycle, setIsFinalizingCycle] = useState(false)
+  const [syncSuccessResult, setSyncSuccessResult] = useState<CycleFinalizationResult | null>(null)
 
   // Direct Member Schedule Edit State
   const [editingMember, setEditingMember] = useState<Member | null>(null)
@@ -519,10 +520,10 @@ export const ManageSubmissionsModal: React.FC<ManageSubmissionsModalProps> = ({
       setShowCycleFinalizeConfirm(false)
       setMessage({
         type: 'success',
-        text: `Successfully applied! Approved ${result.approvedSubmissionsCount} sign-up(s) and committed assignments across ${result.updatedSchedulesCount} official Mass schedule(s).`
+        text: `Successfully synced! Approved ${result.approvedSubmissionsCount} sign-up(s) and updated ${result.updatedSchedulesCount} upcoming Mass schedule(s).`
       })
+      setSyncSuccessResult(result)
       await loadData()
-      onSuccess()
     } catch (err: any) {
       console.error('Cycle finalization failed:', err)
       if (err.details?.conflicts) {
@@ -1553,6 +1554,80 @@ export const ManageSubmissionsModal: React.FC<ManageSubmissionsModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 sm:px-5 sm:py-2 text-xs font-black text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-md shadow-indigo-600/25 active:scale-95 transition cursor-pointer"
               >
                 <span>{isFinalizingCycle ? 'Applying to Schedules...' : 'Apply to Official Schedules'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Re-sync / Cycle Finalization Success Modal */}
+      {syncSuccessResult && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="resync-success-modal-title"
+        >
+          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden p-5 sm:p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="h-10 w-10 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <h4 id="resync-success-modal-title" className="text-base font-black text-slate-900">
+                  Schedule Sync Complete
+                </h4>
+                <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
+                  {publication.name}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {syncSuccessResult.updatedSchedulesCount > 0 || syncSuccessResult.approvedSubmissionsCount > 0
+                ? 'Assigned servers from this publication have been synced to the official upcoming schedules.'
+                : 'All upcoming official schedules are already up to date with this publication.'}
+            </p>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3 text-center">
+                <div className="text-lg font-black text-emerald-700 leading-none">
+                  {syncSuccessResult.updatedSchedulesCount}
+                </div>
+                <div className="text-[10px] font-bold text-emerald-800/80 mt-1">
+                  Schedules Updated
+                </div>
+              </div>
+              <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-3 text-center">
+                <div className="text-lg font-black text-indigo-700 leading-none">
+                  {syncSuccessResult.approvedSubmissionsCount}
+                </div>
+                <div className="text-[10px] font-bold text-indigo-800/80 mt-1">
+                  Sign-ups Approved
+                </div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 text-center">
+                <div className="text-lg font-black text-slate-700 leading-none">
+                  {syncSuccessResult.preservedHistoricalSchedulesCount}
+                </div>
+                <div className="text-[10px] font-bold text-slate-500 mt-1">
+                  Past Preserved
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  setSyncSuccessResult(null)
+                  onSuccess()
+                }}
+                className="px-5 py-2 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+              >
+                Done
               </button>
             </div>
           </div>
