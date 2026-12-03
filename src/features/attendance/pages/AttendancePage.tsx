@@ -969,7 +969,7 @@ export const AttendancePage: React.FC = () => {
         isOpen={!!lockConfirm}
         onClose={() => setLockConfirm(null)}
         onConfirm={handleLockConfirmed}
-        variant="danger"
+        variant="warning"
         title="Finalize & Lock Session"
         message="Are you sure you want to finalize and lock attendance? You will not be able to modify records unless unlocked with your admin password."
         confirmLabel="Finalize & Lock"

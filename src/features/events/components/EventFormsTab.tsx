@@ -499,7 +499,7 @@ export const EventFormsTab: React.FC<EventFormsTabProps> = ({ eventId, isHeadOrC
             ? 'Temp Close'
             : 'Close Form'
         }
-        variant={formStatusPending?.target === 'closed' ? 'danger' : undefined}
+        variant={formStatusPending?.target === 'published' ? 'primary' : 'warning'}
         loading={actionLoading}
       />
 

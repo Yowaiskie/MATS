@@ -1289,6 +1289,7 @@ export const PublicationsTab: React.FC<PublicationsTabProps> = ({ onSchedulesCha
         isOpen={!!confirmStatusAction}
         onClose={() => setConfirmStatusAction(null)}
         onConfirm={handleStatusActionConfirmed}
+        variant={confirmStatusAction?.targetStatus === 'published' ? 'primary' : 'warning'}
         title={confirmStatusAction?.title || ''}
         message={confirmStatusAction?.message || ''}
         confirmLabel={confirmStatusAction?.confirmLabel || 'Confirm'}

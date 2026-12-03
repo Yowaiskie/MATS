@@ -347,7 +347,7 @@ export const AbsenceBreakdownModal: React.FC<AbsenceBreakdownModalProps> = ({
         isOpen={showConfirmLift}
         onClose={() => setShowConfirmLift(false)}
         onConfirm={handleLiftSuspension}
-        variant="danger"
+        variant="primary"
         title="Confirm Lift Suspension"
         message={`Are you sure you want to lift the suspension for Bro. ${memberRow.name}? Their status will be restored to Active and they will be eligible for scheduling.`}
         confirmLabel="Confirm & Lift"

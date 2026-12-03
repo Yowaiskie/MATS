@@ -602,6 +602,7 @@ export const AdminMassAssignmentPanel: React.FC<Props> = ({
         isOpen={confirmModalOpen}
         onClose={() => setConfirmModalOpen(false)}
         onConfirm={executeSave}
+        variant="primary"
         title="Confirm Mass Roster Update"
         message={
           activePattern
