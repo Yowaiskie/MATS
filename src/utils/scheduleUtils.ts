@@ -1093,6 +1093,7 @@ export interface GroupedPublicationPatterns {
 
 export interface GroupSchedulesOptions {
   activeTemplates?: ScheduleTemplate[]
+  effectiveDate?: string
   submissions?: Array<{
     memberId: string
     status: 'pending' | 'approved' | 'rejected'
@@ -1249,6 +1250,11 @@ export const groupSchedulesIntoPatterns = (
   const sundayMap = new Map<string, SchedulePattern>()
   const weekdayMap = new Map<string, SchedulePattern>()
   const specialMap = new Map<string, SchedulePattern>()
+  const referenceDate = options?.effectiveDate || getParishTodayDate()
+  const patternMemberBuckets = new Map<
+    string,
+    { hasUpcoming: boolean; upcomingMembers: string[]; historicalMembers: string[] }
+  >()
 
   schedules.forEach(s => {
     // 1. Exclude corrupted legacy test schedules and baptism services from all recurring mass grids
@@ -1369,12 +1375,46 @@ export const groupSchedulesIntoPatterns = (
     if (!pattern.scheduleIds.includes(s.id)) {
       pattern.scheduleIds.push(s.id)
     }
-    s.assignedMembers?.forEach(memId => {
-      if (!pattern.assignedMembers.includes(memId)) {
-        pattern.assignedMembers.push(memId)
-      }
-    })
+
+    const bucketKey = `${isSundayCycle ? 'sun' : 'wk'}:${patternId}`
+    let bucket = patternMemberBuckets.get(bucketKey)
+    if (!bucket) {
+      bucket = { hasUpcoming: false, upcomingMembers: [], historicalMembers: [] }
+      patternMemberBuckets.set(bucketKey, bucket)
+    }
+
+    const isHistorical = isHistoricalScheduleOccurrence(s, referenceDate, 'Asia/Manila')
+    if (!isHistorical) {
+      bucket.hasUpcoming = true
+      s.assignedMembers?.forEach(memId => {
+        if (!bucket!.upcomingMembers.includes(memId)) {
+          bucket!.upcomingMembers.push(memId)
+        }
+      })
+    } else {
+      s.assignedMembers?.forEach(memId => {
+        if (!bucket!.historicalMembers.includes(memId)) {
+          bucket!.historicalMembers.push(memId)
+        }
+      })
+    }
   })
+
+  // Prefer upcoming/future occurrences for active cycles so past one-off manual
+  // assignments do not leak into the recurring Publication Grid; fall back to
+  // historical occurrences when the entire publication is in the past (archived).
+  for (const [patternId, pattern] of sundayMap.entries()) {
+    const bucket = patternMemberBuckets.get(`sun:${patternId}`)
+    if (bucket) {
+      pattern.assignedMembers = bucket.hasUpcoming ? bucket.upcomingMembers : bucket.historicalMembers
+    }
+  }
+  for (const [patternId, pattern] of weekdayMap.entries()) {
+    const bucket = patternMemberBuckets.get(`wk:${patternId}`)
+    if (bucket) {
+      pattern.assignedMembers = bucket.hasUpcoming ? bucket.upcomingMembers : bucket.historicalMembers
+    }
+  }
 
   const getSortWeight = (p: SchedulePattern) => {
     // Anticipated mass on Saturday goes before Sunday

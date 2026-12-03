@@ -7,7 +7,7 @@ import { submissionService } from '@/services/submissionService'
 import { isMemberEligibleForPublication, isPublicationDeadlinePassed, isHistoricalScheduleOccurrence } from '@/utils/scheduleUtils'
 import { getOccurrenceContext } from '@/utils/scheduleIntegrity'
 import type { SchedulePublication, SchedulePublicationInput } from '@/types/publication'
-import type { CycleConflictItem } from '@/types/submission'
+import type { CycleConflictItem, CycleFinalizationResult } from '@/types/submission'
 import { ConfirmModal } from '@/components/Dialog'
 import { ActionMenu, Pagination, CoordinatorWorkflowBanner } from '@/components'
 import { PublicationFormModal, type CustomEventSlotInput } from './PublicationFormModal'
@@ -48,6 +48,10 @@ export const PublicationsTab: React.FC<PublicationsTabProps> = ({ onSchedulesCha
   const [cycleFinalizePub, setCycleFinalizePub] = useState<SchedulePublication | null>(null)
   const [cycleConflicts, setCycleConflicts] = useState<CycleConflictItem[] | null>(null)
   const [isFinalizingCycle, setIsFinalizingCycle] = useState(false)
+  const [cycleSyncSuccess, setCycleSyncSuccess] = useState<{
+    publicationName: string
+    result: CycleFinalizationResult
+  } | null>(null)
   const [confirmStatusAction, setConfirmStatusAction] = useState<{
     pub: SchedulePublication;
     targetStatus: 'draft' | 'published' | 'archived';
@@ -250,11 +254,9 @@ export const PublicationsTab: React.FC<PublicationsTabProps> = ({ onSchedulesCha
         }
       })
 
+      const syncedName = cycleFinalizePub.name
       setCycleFinalizePub(null)
-      toast.success(
-        'Cycle Finalized & Approved',
-        `Approved ${result.approvedSubmissionsCount} submission(s) and committed assignments across ${result.updatedSchedulesCount} future schedule(s).`
-      )
+      setCycleSyncSuccess({ publicationName: syncedName, result })
       await loadData()
       onSchedulesChanged?.()
     } catch (err: any) {
@@ -1367,6 +1369,77 @@ export const PublicationsTab: React.FC<PublicationsTabProps> = ({ onSchedulesCha
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 sm:px-5 sm:py-2 text-xs font-black text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-md shadow-indigo-600/25 active:scale-95 transition cursor-pointer"
               >
                 <span>{isFinalizingCycle ? 'Applying to Schedules...' : 'Apply to Official Schedules'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cycle Finalization / Sync Success Modal */}
+      {cycleSyncSuccess && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pub-sync-success-title"
+        >
+          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-200 overflow-hidden p-5 sm:p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="h-10 w-10 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <h4 id="pub-sync-success-title" className="text-base font-black text-slate-900">
+                  Schedule Sync Complete
+                </h4>
+                <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
+                  {cycleSyncSuccess.publicationName}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {cycleSyncSuccess.result.updatedSchedulesCount > 0 || cycleSyncSuccess.result.approvedSubmissionsCount > 0
+                ? 'Assigned servers from this publication have been synced to the official upcoming schedules.'
+                : 'All upcoming official schedules are already up to date with this publication.'}
+            </p>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3 text-center">
+                <div className="text-lg font-black text-emerald-700 leading-none">
+                  {cycleSyncSuccess.result.updatedSchedulesCount}
+                </div>
+                <div className="text-[10px] font-bold text-emerald-800/80 mt-1">
+                  Schedules Updated
+                </div>
+              </div>
+              <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-3 text-center">
+                <div className="text-lg font-black text-indigo-700 leading-none">
+                  {cycleSyncSuccess.result.approvedSubmissionsCount}
+                </div>
+                <div className="text-[10px] font-bold text-indigo-800/80 mt-1">
+                  Sign-ups Approved
+                </div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 text-center">
+                <div className="text-lg font-black text-slate-700 leading-none">
+                  {cycleSyncSuccess.result.preservedHistoricalSchedulesCount}
+                </div>
+                <div className="text-[10px] font-bold text-slate-500 mt-1">
+                  Past Preserved
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setCycleSyncSuccess(null)}
+                className="px-5 py-2 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm shadow-emerald-600/20 transition cursor-pointer"
+              >
+                Done
               </button>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { submissionService } from '../src/services/submissionService.ts'
+import { groupSchedulesIntoPatterns } from '../src/utils/scheduleUtils.ts'
 
 function createMockDb(seed: Record<string, Record<string, any>>) {
   const store: Record<string, Record<string, any>> = JSON.parse(JSON.stringify(seed))
@@ -237,4 +238,52 @@ test('finalizePublicationCycle heals partially truncated slotSummaries onto futu
   assert.deepEqual(store.schedules['sat-dec-12'].assignedMembers, [])
   assert.equal(result.updatedSchedulesCount, 2)
   assert.equal(result.preservedHistoricalSchedulesCount, 1)
+})
+
+test('groupSchedulesIntoPatterns excludes past one-off manual assignments when upcoming dates exist, and falls back for archived cycles', () => {
+  const pub: any = {
+    id: 'pub-nov-dec',
+    name: 'NOVEMBER - DECEMBER',
+    startDate: '2026-11-01',
+    endDate: '2026-12-31',
+    status: 'published',
+    publicationType: 'regular',
+    includeWeekdays: true,
+    includeSundays: true
+  }
+
+  const schedules: any[] = [
+    {
+      id: 'wed-nov-04',
+      publicationId: 'pub-nov-dec',
+      title: 'Evening Weekday Mass',
+      date: '2026-11-04',
+      startTime: '18:00',
+      endTime: '19:00',
+      category: 'mass_weekday',
+      status: 'upcoming',
+      assignedMembers: ['past-only-1', 'past-only-2', 'regular-1']
+    },
+    {
+      id: 'wed-dec-09',
+      publicationId: 'pub-nov-dec',
+      title: 'Evening Weekday Mass',
+      date: '2026-12-09',
+      startTime: '18:00',
+      endTime: '19:00',
+      category: 'mass_weekday',
+      status: 'upcoming',
+      assignedMembers: ['regular-1', 'regular-2']
+    }
+  ]
+
+  // Active cycle (effectiveDate = 2026-12-03): only upcoming members appear on WED 6:00 PM
+  const activeGrouped = groupSchedulesIntoPatterns(schedules, pub, { effectiveDate: '2026-12-03' })
+  assert.equal(activeGrouped.weekdayPatterns.length, 1)
+  assert.deepEqual(activeGrouped.weekdayPatterns[0].assignedMembers, ['regular-1', 'regular-2'])
+
+  // Archived/past-only cycle (effectiveDate = 2027-01-05): falls back to historical assignments
+  const archivedGrouped = groupSchedulesIntoPatterns(schedules, pub, { effectiveDate: '2027-01-05' })
+  assert.equal(archivedGrouped.weekdayPatterns.length, 1)
+  assert.deepEqual(archivedGrouped.weekdayPatterns[0].assignedMembers, ['past-only-1', 'past-only-2', 'regular-1', 'regular-2'])
 })
