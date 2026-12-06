@@ -777,6 +777,15 @@ export const DynamicSignatureConfig: React.FC<DynamicSignatureConfigProps> = ({
                                   >
                                     Treas
                                   </button>
+                                  <span className="text-slate-300">•</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateSignatory(sig.id, { name: '' })}
+                                    title="Leave signatory name blank (position only)"
+                                    className="text-rose-600 hover:underline cursor-pointer"
+                                  >
+                                    Blank
+                                  </button>
                                 </div>
                               </div>
 

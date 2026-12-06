@@ -85,13 +85,21 @@ export const MemberSearchDropdown: React.FC<MemberSearchDropdownProps> = ({
     }).sort((a, b) => a.name.localeCompare(b.name))
   }, [members, options, formatDisplayName])
 
-  // Find currently selected item
+  // Find currently selected item (including custom non-member names in 'name' mode)
   const selectedItem = useMemo(() => {
-    if (!value) return null
+    const trimmed = value?.trim()
+    if (!trimmed) return null
     if (mode === 'id') {
       return normalizedOptions.find(o => o.id === value) || null
-    } else {
-      return normalizedOptions.find(o => o.name.toLowerCase() === value.toLowerCase() || o.id === value) || null
+    }
+    const matched = normalizedOptions.find(
+      o => o.name.toLowerCase() === trimmed.toLowerCase() || o.id === value
+    )
+    if (matched) return matched
+    return {
+      id: trimmed,
+      name: trimmed,
+      subtitle: 'Custom / Preset Name'
     }
   }, [normalizedOptions, value, mode])
 
