@@ -877,9 +877,11 @@ export const DynamicSignatureConfig: React.FC<DynamicSignatureConfigProps> = ({
                       <div key={sig.id} className="space-y-1">
                         <p className="text-xs font-semibold text-slate-600">{sig.label || 'Signature:'}</p>
                         <div className="h-8 border-b border-slate-800 flex items-end pb-1 w-full max-w-[260px]" />
-                        <p className="text-xs font-black uppercase tracking-tight text-slate-900 pt-0.5">
-                          {sig.name || 'SIGNATORY FULL NAME'}
-                        </p>
+                        {sig.name?.trim() && (
+                          <p className="text-xs font-black uppercase tracking-tight text-slate-900 pt-0.5">
+                            {sig.name.trim()}
+                          </p>
+                        )}
                         {sig.title && <p className="text-[11px] text-slate-600 font-medium leading-tight">{sig.title}</p>}
                         {sig.organization && (
                           <p className="text-[11px] text-slate-400 font-normal leading-tight">{sig.organization}</p>
@@ -900,9 +902,11 @@ export const DynamicSignatureConfig: React.FC<DynamicSignatureConfigProps> = ({
                       <div key={sig.id} className="space-y-1">
                         <p className="text-xs font-semibold text-slate-600">{sig.label || 'Signature:'}</p>
                         <div className="h-8 border-b border-slate-800 flex items-end pb-1 w-full max-w-[260px]" />
-                        <p className="text-xs font-black uppercase tracking-tight text-slate-900 pt-0.5">
-                          {sig.name || 'SIGNATORY FULL NAME'}
-                        </p>
+                        {sig.name?.trim() && (
+                          <p className="text-xs font-black uppercase tracking-tight text-slate-900 pt-0.5">
+                            {sig.name.trim()}
+                          </p>
+                        )}
                         {sig.title && <p className="text-[11px] text-slate-600 font-medium leading-tight">{sig.title}</p>}
                         {sig.organization && (
                           <p className="text-[11px] text-slate-400 font-normal leading-tight">{sig.organization}</p>
