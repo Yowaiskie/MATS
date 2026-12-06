@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import type { Member } from '@/types/member'
-import { getOrderBadgeStyle } from '@/types/member'
+import { MEMBER_RANKS, getOrderBadgeStyle } from '@/types/member'
 import type { Schedule } from '@/types/schedule'
 import { getFullName } from '@/utils/member'
 import { isTimeOverlapping, formatTime12Hour } from '@/utils/scheduleUtils'
@@ -29,6 +29,7 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [rankFilter, setRankFilter] = useState<string>('all')
   const [applyToMonth, setApplyToMonth] = useState(false)
 
   // Determine if this schedule is a Meeting or Formation
@@ -43,8 +44,27 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
       setError(null)
       setApplyToMonth(false)
       setSearch('')
+      setRankFilter('all')
     }
   }, [schedule, isOpen])
+
+  const availableRanks = useMemo(() => {
+    const rankSet = new Set<string>(MEMBER_RANKS)
+    activeMembers.forEach(m => {
+      const r = m.rank?.trim()
+      if (r) rankSet.add(r)
+    })
+    return Array.from(rankSet)
+  }, [activeMembers])
+
+  const totalRankCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    activeMembers.forEach(m => {
+      const r = m.rank?.trim()
+      if (r) counts[r] = (counts[r] || 0) + 1
+    })
+    return counts
+  }, [activeMembers])
 
   const selectedRankCounts = useMemo(() => {
     const counts: Record<string, number> = { Chevaliers: 0, Paladins: 0, Squires: 0 }
@@ -128,8 +148,12 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
   }
 
   const isSearching = search.trim().length > 0
+  const isFiltered = isSearching || rankFilter !== 'all'
 
   const filteredMembers = activeMembers.filter((m) => {
+    if (rankFilter !== 'all' && (m.rank?.trim() || '') !== rankFilter) {
+      return false
+    }
     const q = search.toLowerCase().trim()
     if (!q) return true
     return (
@@ -139,6 +163,32 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
       (m.rank && m.rank.toLowerCase().includes(q))
     )
   })
+
+  const selectableFilteredIds = getSelectableMemberIds(filteredMembers)
+  const allFilteredSelected =
+    selectableFilteredIds.length > 0 &&
+    selectableFilteredIds.every((id) => selectedIds.includes(id))
+
+  const getRankPillClasses = (rank: string, isActive: boolean) => {
+    if (rank === 'Chevaliers') {
+      return isActive
+        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+        : 'bg-indigo-50/70 text-indigo-700 border-indigo-200 hover:bg-indigo-100/80'
+    }
+    if (rank === 'Paladins') {
+      return isActive
+        ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+        : 'bg-emerald-50/70 text-emerald-700 border-emerald-200 hover:bg-emerald-100/80'
+    }
+    if (rank === 'Squires') {
+      return isActive
+        ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+        : 'bg-purple-50/70 text-purple-700 border-purple-200 hover:bg-purple-100/80'
+    }
+    return isActive
+      ? 'bg-slate-800 text-white border-slate-800 shadow-2xs'
+      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+  }
 
   const handleSave = async () => {
     setLoading(true)
@@ -227,12 +277,51 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
               )}
             </div>
 
+            {/* Per-Rank Filter Pills */}
+            <div className="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filter servers by rank">
+              <button
+                type="button"
+                disabled={loading}
+                aria-pressed={rankFilter === 'all'}
+                onClick={() => setRankFilter('all')}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10px] font-extrabold transition-colors cursor-pointer disabled:opacity-50 ${
+                  rankFilter === 'all'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                <span>All</span>
+                <span className={`px-1 rounded text-[9px] ${rankFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                  {activeMembers.length}
+                </span>
+              </button>
+              {availableRanks.map(rank => {
+                const count = totalRankCounts[rank] || 0
+                const isActive = rankFilter === rank
+                return (
+                  <button
+                    key={rank}
+                    type="button"
+                    disabled={loading}
+                    aria-pressed={isActive}
+                    onClick={() => setRankFilter(prev => (prev === rank ? 'all' : rank))}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10px] font-extrabold transition-colors cursor-pointer disabled:opacity-50 ${getRankPillClasses(rank, isActive)}`}
+                  >
+                    <span>{rank}</span>
+                    <span className={`px-1 rounded text-[9px] ${isActive ? 'bg-white/20 text-white' : 'bg-white/80 text-current'}`}>
+                      {count}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
             {/* Action pills & Result Counter */}
             <div className="flex items-center justify-between gap-1 text-[10px] shrink-0 flex-wrap">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="font-bold text-gray-500">
-                  {isSearching ? (
-                    <>Found <span className="text-indigo-600 font-black">{filteredMembers.length}</span> results • Selected: <span className="text-indigo-600 font-black">{selectedIds.length}</span></>
+                  {isFiltered ? (
+                    <>Showing <span className="text-indigo-600 font-black">{filteredMembers.length}</span>{rankFilter !== 'all' ? ` ${rankFilter}` : ''} • Selected: <span className="text-indigo-600 font-black">{selectedIds.length}</span></>
                   ) : (
                     <>Total: <span className="text-slate-800 font-black">{activeMembers.length}</span> • Selected: <span className="text-indigo-600 font-black">{selectedIds.length}</span></>
                   )}
@@ -254,14 +343,18 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                 )}
               </div>
               <div className="flex items-center gap-1">
-                {isSearching ? (
+                {isFiltered ? (
                   <button
                     type="button"
                     onClick={handleSelectAllVisible}
-                    disabled={loading || filteredMembers.length === 0}
+                    disabled={loading || selectableFilteredIds.length === 0}
                     className="rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 font-bold text-emerald-700 transition-colors disabled:opacity-50 cursor-pointer shadow-2xs"
                   >
-                    <span>Select Filtered ({filteredMembers.length})</span>
+                    <span>
+                      {allFilteredSelected
+                        ? `Deselect ${rankFilter !== 'all' && !isSearching ? rankFilter : 'Filtered'}`
+                        : `Select ${rankFilter !== 'all' && !isSearching ? `All ${rankFilter}` : 'Filtered'} (${selectableFilteredIds.length})`}
+                    </span>
                   </button>
                 ) : (
                   <button
