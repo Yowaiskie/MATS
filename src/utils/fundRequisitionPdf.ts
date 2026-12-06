@@ -5,10 +5,34 @@ import type { SignatureConfig } from '@/types/signature'
 import { renderPdfSignatures } from '@/utils/pdfSignatureHelper'
 import { formatDocCodeWithDate, applyStandardPdfFooters } from '@/utils/pdfFooterHelper'
 
-const formatDateUpper = (d: Date | string): string => {
+const resolveDateValue = (d: unknown): Date | null => {
+  if (!d) return null
+  if (d instanceof Date) return isNaN(d.getTime()) ? null : d
+  if (typeof d === 'object') {
+    if ('toDate' in d && typeof (d as { toDate: unknown }).toDate === 'function') {
+      const parsed = (d as { toDate: () => Date }).toDate()
+      return isNaN(parsed.getTime()) ? null : parsed
+    }
+    if ('seconds' in d && typeof (d as { seconds: unknown }).seconds === 'number') {
+      const parsed = new Date((d as { seconds: number }).seconds * 1000)
+      return isNaN(parsed.getTime()) ? null : parsed
+    }
+  }
+  if (typeof d === 'string') {
+    const trimmed = d.trim()
+    if (!trimmed) return null
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+      ? new Date(trimmed.replace(/-/g, '/'))
+      : new Date(trimmed)
+    return isNaN(parsed.getTime()) ? null : parsed
+  }
+  return null
+}
+
+const formatDateUpper = (d: unknown): string => {
   if (!d) return ''
-  const dateObj = typeof d === 'string' ? new Date(d.replace(/-/g, '/')) : d
-  if (isNaN(dateObj.getTime())) return String(d).toUpperCase()
+  const dateObj = resolveDateValue(d)
+  if (!dateObj) return String(d).toUpperCase()
   return dateObj.toLocaleDateString('en-US', {
     day: 'numeric',
     month: 'long',
@@ -105,8 +129,8 @@ export const downloadFundRequisitionPdf = async (
 
   let cursorY = 27
 
-  // Top Right: Requisition Date
-  const rawDate = options?.documentDate || request.dateNeeded || (request.createdAt ? new Date() : new Date())
+  // Top Right: Requisition Date (date created, independent from Date Needed)
+  const rawDate = options?.documentDate || request.createdAt || new Date()
   const reqDateStr = formatDateUpper(rawDate)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9.5)
@@ -292,7 +316,7 @@ export const downloadFundRequisitionPdf = async (
   }
 
   // Apply uniform standard footer across all pages
-  const docCode = formatDocCodeWithDate('FRQ', options?.documentDate || request.dateNeeded || request.createdAt)
+  const docCode = formatDocCodeWithDate('FRQ', options?.documentDate || request.createdAt || new Date())
   applyStandardPdfFooters(doc, docCode, { leftMargin: 14, rightMargin: 14 })
 
   // Trigger download
