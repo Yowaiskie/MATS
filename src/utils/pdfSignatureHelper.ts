@@ -87,15 +87,18 @@ export const renderPdfSignatures = (
     doc.setLineWidth(0.45)
     doc.line(x, signAreaY, x + signatureLineLength, signAreaY)
 
-    // 4. Signatory Full Name (Bold Uppercase)
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(9)
-    doc.setTextColor(0, 0, 0)
-    const formattedName = sig.name?.trim() ? sig.name.trim().toUpperCase() : 'NAME / SIGNATURE'
-    doc.text(formattedName, x, signAreaY + 3.8)
+    // 4. Signatory Full Name (Bold Uppercase) - omit when intentionally left blank
+    const trimmedName = sig.name?.trim() || ''
+    let nextTextY = signAreaY + 3.8
+    if (trimmedName) {
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(9)
+      doc.setTextColor(0, 0, 0)
+      doc.text(trimmedName.toUpperCase(), x, signAreaY + 3.8)
+      nextTextY = signAreaY + 7.2
+    }
 
     // 5. Title / Position
-    let nextTextY = signAreaY + 7.2
     if (sig.title?.trim()) {
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(8)
