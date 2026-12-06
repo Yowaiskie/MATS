@@ -6,6 +6,36 @@ import type { SignatureConfig, SignatoryItem } from '@/types/signature'
 import type { FinanceFundRequest } from '@/types/finance'
 import { downloadFundRequisitionPdf } from '@/utils/fundRequisitionPdf'
 
+function toLocalYYYYMMDD(date: Date): string {
+  const yyyy = date.getFullYear()
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
+function resolveCreatedDateYYYYMMDD(createdAt: unknown): string {
+  if (createdAt && typeof createdAt === 'object') {
+    if ('toDate' in createdAt && typeof (createdAt as { toDate: unknown }).toDate === 'function') {
+      const d = (createdAt as { toDate: () => Date }).toDate()
+      if (!isNaN(d.getTime())) return toLocalYYYYMMDD(d)
+    }
+    if ('seconds' in createdAt && typeof (createdAt as { seconds: unknown }).seconds === 'number') {
+      const d = new Date((createdAt as { seconds: number }).seconds * 1000)
+      if (!isNaN(d.getTime())) return toLocalYYYYMMDD(d)
+    }
+  }
+  if (createdAt instanceof Date && !isNaN(createdAt.getTime())) {
+    return toLocalYYYYMMDD(createdAt)
+  }
+  if (typeof createdAt === 'string' && createdAt.trim()) {
+    const trimmed = createdAt.trim()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed
+    const d = new Date(trimmed)
+    if (!isNaN(d.getTime())) return toLocalYYYYMMDD(d)
+  }
+  return toLocalYYYYMMDD(new Date())
+}
+
 interface FundRequisitionExportModalProps {
   isOpen: boolean
   onClose: () => void
@@ -34,7 +64,7 @@ export const FundRequisitionExportModal: React.FC<FundRequisitionExportModalProp
 
   useEffect(() => {
     if (request) {
-      setDocDate(request.dateNeeded || new Date().toISOString().slice(0, 10))
+      setDocDate(resolveCreatedDateYYYYMMDD(request.createdAt))
       setFromMinistry(request.fromMinistry || 'The MINISTRY OF ALTAR SERVERS')
       setPurpose(request.purpose || request.title || '')
       setParticipants(request.participants || 'N/A')
