@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import type { SignatoryItem, SignatureConfig, SignaturePreset } from '@/types/signature'
 import {
   COMMON_SIGNATURE_LABELS,
@@ -30,16 +31,24 @@ const RoleSelectDropdown: React.FC<RoleSelectDropdownProps> = ({
   onCustomMode
 }) => {
   const [isOpen, setIsOpen] = useState(false)
-  const ref = React.useRef<HTMLDivElement>(null)
+  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({})
+  const ref = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (!isOpen) return
     const handleClickOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (!ref.current?.contains(target) && !menuRef.current?.contains(target)) {
         setIsOpen(false)
       }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false)
+      if (e.key === 'Escape') {
+        setIsOpen(false)
+        triggerRef.current?.focus()
+      }
     }
     document.addEventListener('mousedown', handleClickOutside)
     window.addEventListener('keydown', handleKeyDown)
@@ -47,7 +56,47 @@ const RoleSelectDropdown: React.FC<RoleSelectDropdownProps> = ({
       document.removeEventListener('mousedown', handleClickOutside)
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [])
+  }, [isOpen])
+
+  useLayoutEffect(() => {
+    if (!isOpen) return
+    const updatePosition = () => {
+      const trigger = triggerRef.current
+      if (!trigger) return
+      const rect = trigger.getBoundingClientRect()
+      const viewport = window.visualViewport
+      const viewportLeft = viewport?.offsetLeft ?? 0
+      const viewportTop = viewport?.offsetTop ?? 0
+      const viewportWidth = viewport?.width ?? window.innerWidth
+      const viewportHeight = viewport?.height ?? window.innerHeight
+      const margin = 8
+      const gap = 6
+      const width = Math.min(240, Math.max(rect.width, 220), viewportWidth - margin * 2)
+      const left = Math.max(
+        viewportLeft + margin,
+        Math.min(rect.left, viewportLeft + viewportWidth - width - margin)
+      )
+      const spaceBelow = viewportTop + viewportHeight - rect.bottom - gap - margin
+      const spaceAbove = rect.top - viewportTop - gap - margin
+      const opensBelow = spaceBelow >= 220 || spaceBelow >= spaceAbove
+      const maxHeight = Math.min(256, Math.max(140, opensBelow ? spaceBelow : spaceAbove))
+      const top = Math.max(
+        viewportTop + margin,
+        Math.min(
+          opensBelow ? rect.bottom + gap : rect.top - gap - maxHeight,
+          viewportTop + viewportHeight - maxHeight - margin
+        )
+      )
+      setPopoverStyle({ position: 'fixed', left, top, width, maxHeight })
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [isOpen])
 
   const isStandard = (COMMON_SIGNATURE_LABELS as readonly string[]).includes(value)
   const displayLabel = isStandard ? value : (value ? `Custom: ${value}` : 'Select Role...')
@@ -55,6 +104,7 @@ const RoleSelectDropdown: React.FC<RoleSelectDropdownProps> = ({
   return (
     <div className="relative" ref={ref}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className={`h-8 px-3 rounded-xl border bg-white flex items-center justify-between gap-2 text-xs font-bold transition shadow-2xs cursor-pointer select-none min-w-[170px] ${
@@ -80,8 +130,12 @@ const RoleSelectDropdown: React.FC<RoleSelectDropdownProps> = ({
         </svg>
       </button>
 
-      {isOpen && (
-        <div className="absolute left-0 top-full mt-1.5 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 p-1.5 min-w-[220px] max-h-64 overflow-y-auto space-y-0.5 animate-in fade-in zoom-in-95 duration-100">
+      {isOpen && createPortal(
+        <div
+          ref={menuRef}
+          style={popoverStyle}
+          className="fixed z-[120] bg-white rounded-2xl border border-slate-200 shadow-2xl p-1.5 overflow-y-auto space-y-0.5 animate-in fade-in zoom-in-95 duration-100"
+        >
           <div className="px-2.5 py-1 text-[10px] font-black text-slate-400 uppercase tracking-wider">
             Signatory Role
           </div>
@@ -131,7 +185,8 @@ const RoleSelectDropdown: React.FC<RoleSelectDropdownProps> = ({
               )}
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
@@ -228,6 +283,7 @@ export const DynamicSignatureConfig: React.FC<DynamicSignatureConfigProps> = ({
   const [showSavePresetModal, setShowSavePresetModal] = useState(false)
   const [isSavingPreset, setIsSavingPreset] = useState(false)
   const [activeTab, setActiveTab] = useState<'edit' | 'preview'>('edit')
+  const [presetsExpanded, setPresetsExpanded] = useState(false)
 
   // Load presets from settingsService (Firestore + localStorage)
   useEffect(() => {
@@ -390,6 +446,7 @@ export const DynamicSignatureConfig: React.FC<DynamicSignatureConfigProps> = ({
 
   const handleApplyPreset = (preset: SignaturePreset) => {
     setSelectedPresetId(preset.id)
+    setPresetsExpanded(false)
     onChange({
       enabled: true,
       signatories: preset.signatories.map(s => ({
@@ -469,13 +526,18 @@ export const DynamicSignatureConfig: React.FC<DynamicSignatureConfigProps> = ({
 
   const leftSignatories = value.signatories.filter(s => s.column === 1 || !s.column)
   const rightSignatories = value.signatories.filter(s => s.column === 2)
+  const activePreset = savedPresets.find(p => p.id === selectedPresetId) || null
+  const currentRoleChain = value.signatories
+    .map(s => (s.label || 'Signatory').replace(/:$/, '').trim())
+    .filter(Boolean)
+    .join(' → ')
 
   return (
     <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
       {/* Header with Enable Switch & Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-        <div className="flex items-center gap-3">
-          <label className="relative inline-flex items-center cursor-pointer">
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-0.5 sm:mt-0">
             <input
               type="checkbox"
               checked={value.enabled}
@@ -484,35 +546,35 @@ export const DynamicSignatureConfig: React.FC<DynamicSignatureConfigProps> = ({
             />
             <div className="w-10 h-5 bg-slate-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
           </label>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-black text-slate-800 tracking-tight">
-                Include Official Signatures in Document
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-black text-slate-800 tracking-tight whitespace-nowrap">
+                Document Signatures
               </span>
               {value.enabled && (
-                <span className="px-2 py-0.5 text-[10px] font-black rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                  {value.signatories.length} Signatories Active
+                <span className="px-2 py-0.5 text-[10px] font-black rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 whitespace-nowrap">
+                  {value.signatories.length} Active
                 </span>
               )}
             </div>
-            <p className="text-[11px] font-medium text-slate-400">
-              Customize dynamic sign-off lines (Prepared by, Noted by, Approved by, etc.)
+            <p className="text-[11px] font-medium text-slate-400 leading-snug mt-0.5">
+              Customize sign-off lines (Prepared by, Noted by, Approved by, etc.)
             </p>
           </div>
         </div>
 
         {value.enabled && (
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+          <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0 self-start sm:self-auto">
             <button
               type="button"
               onClick={() => setActiveTab('edit')}
-              className={`px-3 py-1 text-[11px] font-black rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 text-[11px] font-black rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                 activeTab === 'edit'
                   ? 'bg-white text-indigo-700 shadow-2xs'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
               <span>Editor ({value.signatories.length})</span>
@@ -520,13 +582,13 @@ export const DynamicSignatureConfig: React.FC<DynamicSignatureConfigProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('preview')}
-              className={`px-3 py-1 text-[11px] font-black rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 text-[11px] font-black rounded-lg transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                 activeTab === 'preview'
                   ? 'bg-white text-indigo-700 shadow-2xs'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                 <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
               </svg>
@@ -538,94 +600,122 @@ export const DynamicSignatureConfig: React.FC<DynamicSignatureConfigProps> = ({
 
       {value.enabled && (
         <>
-          {/* Enhanced Signature Presets Bar */}
-          <div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                <svg className="w-3.5 h-3.5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-                </svg>
-                <span>Official Signature Presets</span>
-              </span>
+          {/* Compact Collapsible Signature Presets Bar */}
+          <div className="p-3 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                  Signature Preset
+                </span>
+                <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                  <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0" />
+                  <span className="text-xs font-black text-slate-800">
+                    {activePreset ? activePreset.name : 'Custom Signatories'}
+                  </span>
+                  {currentRoleChain && (
+                    <span className="text-[11px] font-medium text-slate-500 truncate">
+                      ({currentRoleChain})
+                    </span>
+                  )}
+                </div>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setNewPresetName('')
-                  setShowSavePresetModal(true)
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-700 bg-white hover:bg-indigo-50/50 rounded-xl border border-indigo-200 transition shadow-2xs cursor-pointer"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                </svg>
-                <span>Save Current as Preset</span>
-              </button>
-            </div>
-
-            {/* Presets Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {savedPresets.map(preset => {
-                const isSelected = selectedPresetId === preset.id
-                const isCustom = preset.id.startsWith('custom-')
-                const roleChain = getPresetRoleChain(preset)
-
-                return (
-                  <div
-                    key={preset.id}
-                    onClick={() => handleApplyPreset(preset)}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer relative group flex flex-col justify-between gap-1.5 ${
-                      isSelected
-                        ? 'bg-indigo-50/90 border-indigo-500 ring-2 ring-indigo-500/20 shadow-xs'
-                        : 'bg-white border-slate-200/90 hover:border-indigo-300 hover:bg-slate-50/80 shadow-2xs'
-                    }`}
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setPresetsExpanded(prev => !prev)}
+                  aria-expanded={presetsExpanded}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:text-indigo-700 bg-white hover:bg-indigo-50/50 rounded-xl border border-slate-200 hover:border-indigo-200 transition shadow-2xs cursor-pointer whitespace-nowrap"
+                >
+                  <span>{presetsExpanded ? 'Hide Presets' : `Browse Presets (${savedPresets.length})`}</span>
+                  <svg
+                    className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${presetsExpanded ? 'rotate-180 text-indigo-600' : ''}`}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2.5}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {isSelected ? (
-                          <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0 animate-pulse" />
-                        ) : (
-                          <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" />
-                        )}
-                        <span className={`text-xs font-black truncate ${isSelected ? 'text-indigo-900' : 'text-slate-800'}`}>
-                          {preset.name}
-                        </span>
-                      </div>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        {isCustom && (
-                          <span className="px-1.5 py-0.2 text-[9px] font-black rounded-md bg-amber-50 text-amber-700 border border-amber-200">
-                            Custom
-                          </span>
-                        )}
-                        <span className="text-[10px] font-mono font-bold text-slate-400">
-                          ({preset.signatories?.length || 0})
-                        </span>
-                        {isCustom && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleDeletePreset(preset.id)
-                            }}
-                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition"
-                            title="Delete custom preset"
-                          >
-                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="text-[10px] font-bold text-slate-500 truncate" title={roleChain}>
-                      {roleChain}
-                    </div>
-                  </div>
-                )
-              })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewPresetName('')
+                    setShowSavePresetModal(true)
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-bold text-indigo-600 hover:text-indigo-700 bg-white hover:bg-indigo-50/50 rounded-xl border border-indigo-200 transition shadow-2xs cursor-pointer whitespace-nowrap"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                  </svg>
+                  <span>Save Preset</span>
+                </button>
+              </div>
             </div>
+
+            {/* Collapsible 2-Column Presets Drawer (full readable titles) */}
+            {presetsExpanded && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200/70 animate-in fade-in duration-150">
+                {savedPresets.map(preset => {
+                  const isSelected = selectedPresetId === preset.id
+                  const isCustom = preset.id.startsWith('custom-')
+                  const roleChain = getPresetRoleChain(preset)
+
+                  return (
+                    <div
+                      key={preset.id}
+                      onClick={() => handleApplyPreset(preset)}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer relative group flex flex-col justify-between gap-1 ${
+                        isSelected
+                          ? 'bg-indigo-50/90 border-indigo-500 ring-2 ring-indigo-500/20 shadow-xs'
+                          : 'bg-white border-slate-200/90 hover:border-indigo-300 hover:bg-slate-50/80 shadow-2xs'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? 'bg-indigo-600' : 'bg-slate-300'}`} />
+                          <span className={`text-xs font-black leading-snug ${isSelected ? 'text-indigo-900' : 'text-slate-800'}`}>
+                            {preset.name}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isCustom && (
+                            <span className="px-1.5 py-0.5 text-[9px] font-black rounded-md bg-amber-50 text-amber-700 border border-amber-200">
+                              Custom
+                            </span>
+                          )}
+                          <span className="text-[10px] font-mono font-bold text-slate-400">
+                            ({preset.signatories?.length || 0})
+                          </span>
+                          {isCustom && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleDeletePreset(preset.id)
+                              }}
+                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
+                              title="Delete custom preset"
+                            >
+                              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                              </svg>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="text-[11px] font-medium text-slate-500 pl-4 leading-snug">
+                        {roleChain}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
 
           {/* Tab 1: Edit Mode */}
@@ -643,7 +733,7 @@ export const DynamicSignatureConfig: React.FC<DynamicSignatureConfigProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+                <div className="space-y-3">
                   {value.signatories.map((sig, idx) => {
                     const isStandardLabel = (COMMON_SIGNATURE_LABELS as readonly string[]).includes(sig.label)
 
