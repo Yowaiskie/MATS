@@ -2,10 +2,14 @@ import React, { useState } from 'react'
 import { Modal } from '@/components/Modal'
 import { Button } from '@/components'
 import { DynamicSignatureConfig } from '@/components/signatures/DynamicSignatureConfig'
+import { PdfPrintStyleBar } from '@/components/pdf/PdfPrintStyleBar'
+import { PdfLivePreview } from '@/components/pdf/PdfLivePreview'
 import type { SignatureConfig } from '@/types/signature'
 import { DEFAULT_MINISTRY_NAME, DEFAULT_PARISH_NAME } from '@/types/signature'
 import type { MemberQualificationResult, CategoryRule } from '@/types/attendanceCategory'
-import { downloadQualificationsReportPdf } from '@/utils/qualificationPdfReport'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { getActivePdfPrintSettings } from '@/utils/pdfPrintStyle'
+import { downloadQualificationsReportPdf, generateQualificationsReportPdfBlob } from '@/utils/qualificationPdfReport'
 
 interface QualificationsExportModalProps {
   isOpen: boolean
@@ -54,22 +58,27 @@ export const QualificationsExportModal: React.FC<QualificationsExportModalProps>
       }
     ]
   })
+  const [printStyle, setPrintStyle] = useState<PdfPrintSettings>(() => getActivePdfPrintSettings())
+  const [showPreview, setShowPreview] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   if (!isOpen) return null
 
+  const pdfOptions = {
+    dateRange,
+    documentTitle: documentTitle.trim() || 'Member Attendance Evaluation & Renewal Qualifications',
+    presetName,
+    activeRules,
+    signatureConfig: signatureConfig.enabled ? signatureConfig : undefined,
+    printStyle
+  }
+
   const handleDownload = async () => {
     setIsGenerating(true)
     setErrorMsg(null)
     try {
-      await downloadQualificationsReportPdf(results, {
-        dateRange,
-        documentTitle: documentTitle.trim() || 'Member Attendance Evaluation & Renewal Qualifications',
-        presetName,
-        activeRules,
-        signatureConfig: signatureConfig.enabled ? signatureConfig : undefined
-      })
+      await downloadQualificationsReportPdf(results, pdfOptions)
       onClose()
     } catch (err: any) {
       console.error('Failed to generate Qualifications PDF report:', err)
@@ -94,9 +103,35 @@ export const QualificationsExportModal: React.FC<QualificationsExportModalProps>
           <path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
         </svg>
       }
-      maxWidth="2xl"
+      maxWidth="3xl"
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            size="dense"
+            onClick={onClose}
+            disabled={isGenerating}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="dense"
+            onClick={handleDownload}
+            loading={isGenerating}
+            disabled={results.length === 0}
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>Generate & Download PDF</span>
+          </Button>
+        </>
+      }
     >
-      <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1 text-xs">
+      <div className="space-y-5 text-xs">
         {errorMsg && (
           <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 font-bold text-xs animate-fade-in">
             {errorMsg}
@@ -143,38 +178,28 @@ export const QualificationsExportModal: React.FC<QualificationsExportModalProps>
           </div>
         </div>
 
+        {/* Uniform Print Style, Spacing Sliders & 1:1 Live Preview */}
+        <PdfPrintStyleBar
+          value={printStyle}
+          onChange={setPrintStyle}
+          onOpenPreview={() => setShowPreview(prev => !prev)}
+          isPreviewOpen={showPreview}
+        />
+
+        <PdfLivePreview
+          isOpen={showPreview}
+          title="Renewal & Qualification Roster — 1:1 Print Preview"
+          generateBlob={() => generateQualificationsReportPdfBlob(results, pdfOptions)}
+          refreshKey={JSON.stringify(pdfOptions)}
+          onClose={() => setShowPreview(false)}
+        />
+
         {/* Dynamic Signature Configuration */}
         <DynamicSignatureConfig
           value={signatureConfig}
           onChange={setSignatureConfig}
           defaultPresetName="Qualifications"
         />
-
-        {/* Action Buttons */}
-        <div className="pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 sticky bottom-0 bg-white [&>button]:w-full [&>button]:sm:w-auto">
-          <Button
-            type="button"
-            variant="outline"
-            size="dense"
-            onClick={onClose}
-            disabled={isGenerating}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="dense"
-            onClick={handleDownload}
-            loading={isGenerating}
-            disabled={results.length === 0}
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            <span>Generate & Download PDF</span>
-          </Button>
-        </div>
       </div>
     </Modal>
   )

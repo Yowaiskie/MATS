@@ -2,6 +2,8 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import type { FinanceFundRequest, FundRequestSource } from '@/types/finance'
 import type { SignatureConfig } from '@/types/signature'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
 import { renderPdfSignatures } from '@/utils/pdfSignatureHelper'
 import { formatDocCodeWithDate, applyStandardPdfFooters } from '@/utils/pdfFooterHelper'
 
@@ -60,16 +62,18 @@ export interface FundRequisitionPdfOptions {
   venue?: string
   assembly?: string
   signatureConfig?: SignatureConfig
+  printStyle?: Partial<PdfPrintSettings>
 }
 
-export const downloadFundRequisitionPdf = async (
+export const generateFundRequisitionPdfDoc = async (
   request: FinanceFundRequest,
   options?: FundRequisitionPdfOptions
-): Promise<void> => {
+): Promise<jsPDF> => {
+  const style = resolvePdfPrintMetrics(options?.printStyle)
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
-    format: 'a4'
+    format: style.format
   })
 
   const pageWidth = doc.internal.pageSize.getWidth()
@@ -106,44 +110,44 @@ export const downloadFundRequisitionPdf = async (
     }
 
     // Left Parish Text
-    doc.setFont('times', 'bolditalic')
-    doc.setFontSize(14)
-    doc.setTextColor(0, 0, 0)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.headerOrg)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text('Ministry of Altar Servers', 14, 10.5)
 
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(8.5)
-    doc.setTextColor(0, 0, 0)
-    doc.text('Sacred Heart of Jesus Parish - Mbs', 14, 15)
-    doc.setFont('helvetica', 'normal')
-    doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', 14, 19)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.headerSub)
+    doc.setTextColor(...style.colors.textPrimary)
+    doc.text('Sacred Heart of Jesus Parish - MBS', 14, 15.2)
+    doc.setFont(style.font, 'normal')
+    doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', 14, 19.5)
 
     // Horizontal Header Divider Line
-    doc.setDrawColor(0, 0, 0)
+    doc.setDrawColor(...style.colors.textPrimary)
     doc.setLineWidth(0.65)
-    doc.line(14, 22, pageWidth - 14, 22)
+    doc.line(14, 22.5, pageWidth - 14, 22.5)
   }
 
   // Draw Page 1 header
   drawUniformHeader()
 
-  let cursorY = 27
+  let cursorY = 28
 
   // Top Right: Requisition Date (date created, independent from Date Needed)
   const rawDate = options?.documentDate || request.createdAt || new Date()
   const reqDateStr = formatDateUpper(rawDate)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9.5)
-  doc.setTextColor(0, 0, 0)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.body)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text(reqDateStr, pageWidth - 14, cursorY, { align: 'right' })
 
   // Spacing between Date and Details block (no line above From)
-  cursorY += 6
+  cursorY += Math.max(5.5, style.spacing.sectionSpacing)
 
   // Details block
-  const lineHeight = 4.8
+  const lineHeight = style.sizes.lineHeight
   const labelX = 14
-  const valueX = 38
+  const valueX = 44
 
   const fromText = options?.fromMinistry?.trim() || request.fromMinistry?.trim() || 'The MINISTRY OF ALTAR SERVERS'
   const purposeVal = options?.purpose || request.purpose || request.title || 'N/A'
@@ -153,64 +157,61 @@ export const downloadFundRequisitionPdf = async (
   const assemblyVal = options?.assembly || request.assembly || 'N/A'
 
   // From
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
-  doc.setTextColor(0, 0, 0)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.body)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('From:', labelX, cursorY)
+  doc.setFont(style.font, 'normal')
   doc.text(fromText, valueX, cursorY)
   cursorY += lineHeight
 
   // Purpose
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
-  doc.setTextColor(0, 0, 0)
+  doc.setFont(style.font, 'bold')
   doc.text('Purpose:', labelX, cursorY)
+  doc.setFont(style.font, 'normal')
   doc.text(purposeVal, valueX, cursorY)
   cursorY += lineHeight
 
   // Participants
-  doc.setFont('helvetica', 'bold')
-  doc.setTextColor(0, 0, 0)
+  doc.setFont(style.font, 'bold')
   doc.text('Participants:', labelX, cursorY)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont(style.font, 'normal')
   doc.text(participantsVal, valueX, cursorY)
   cursorY += lineHeight
 
   // Date needed
-  doc.setFont('helvetica', 'bold')
-  doc.setTextColor(0, 0, 0)
+  doc.setFont(style.font, 'bold')
   doc.text('Date needed:', labelX, cursorY)
+  doc.setFont(style.font, 'normal')
   doc.text(dateNeededVal, valueX, cursorY)
   cursorY += lineHeight
 
   // Venue
-  doc.setFont('helvetica', 'bold')
-  doc.setTextColor(0, 0, 0)
+  doc.setFont(style.font, 'bold')
   doc.text('Venue:', labelX, cursorY)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont(style.font, 'normal')
   doc.text(venueVal, valueX, cursorY)
   cursorY += lineHeight
 
   // Assembly
-  doc.setFont('helvetica', 'bold')
-  doc.setTextColor(0, 0, 0)
+  doc.setFont(style.font, 'bold')
   doc.text('Assembly:', labelX, cursorY)
-  doc.setFont('helvetica', 'normal')
+  doc.setFont(style.font, 'normal')
   doc.text(assemblyVal, valueX, cursorY)
 
   // Bottom line of details block
-  cursorY += 2
-  doc.setDrawColor(0, 0, 0)
+  cursorY += 2.5
+  doc.setDrawColor(...style.colors.textPrimary)
   doc.setLineWidth(0.65)
   doc.line(14, cursorY, pageWidth - 14, cursorY)
 
   // Section title: Expected Expenses:
-  cursorY += 5
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9.5)
-  doc.setTextColor(0, 0, 0)
+  cursorY += style.spacing.sectionSpacing
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.sectionTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('Expected Expenses:', 14, cursorY)
-  cursorY += 2.5
+  cursorY += 3
 
   // Prepare table data
   const validExpenses = (request.expectedExpenses || []).filter(item => (item.intendedUse && item.intendedUse.trim()) || Number(String(item.amount || 0).replace(/,/g, '')) > 0)
@@ -237,8 +238,8 @@ export const downloadFundRequisitionPdf = async (
 
   // Append Total row
   tableBody.push([
-    { content: 'TOTAL', colSpan: 3, styles: { fontStyle: 'bold', fontSize: 10, halign: 'left', textColor: [0, 0, 0] } } as any,
-    { content: `P ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, styles: { fontStyle: 'bold', fontSize: 10, halign: 'right', textColor: [0, 0, 0] } } as any
+    { content: 'TOTAL', colSpan: 3, styles: { fontStyle: 'bold', fontSize: style.sizes.tableHead, halign: 'left', textColor: style.colors.textPrimary } } as any,
+    { content: `P ${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, styles: { fontStyle: 'bold', fontSize: style.sizes.tableHead, halign: 'right', textColor: style.colors.textPrimary } } as any
   ])
 
   autoTable(doc, {
@@ -247,29 +248,29 @@ export const downloadFundRequisitionPdf = async (
     body: tableBody,
     theme: 'grid',
     headStyles: {
-      fillColor: [242, 242, 242],
-      textColor: [0, 0, 0],
+      fillColor: style.colors.headFill,
+      textColor: style.colors.headText,
       fontStyle: 'bold',
-      fontSize: 9.5,
+      fontSize: style.sizes.tableHead,
       halign: 'center',
-      lineColor: [0, 0, 0],
+      lineColor: style.colors.border,
       lineWidth: 0.35
     },
     bodyStyles: {
-      textColor: [0, 0, 0],
-      fontSize: 9,
-      lineColor: [0, 0, 0],
-      lineWidth: 0.25,
-      cellPadding: 2.2
+      textColor: style.colors.textPrimary,
+      fontSize: style.sizes.tableBody,
+      lineColor: style.colors.border,
+      lineWidth: style.colors.lineWidth,
+      cellPadding: style.sizes.cellPadding
     },
     columnStyles: {
-      0: { halign: 'left', cellWidth: 65 },
-      1: { halign: 'center', cellWidth: 45 },
-      2: { halign: 'center', cellWidth: 40 },
-      3: { halign: 'right', cellWidth: 32 }
+      0: { halign: 'left', cellWidth: 'auto' },
+      1: { halign: 'center', cellWidth: 42 },
+      2: { halign: 'center', cellWidth: 34 },
+      3: { halign: 'right', cellWidth: 34 }
     },
     styles: {
-      font: 'helvetica',
+      font: style.font,
       overflow: 'linebreak'
     },
     margin: { left: 14, right: 14 }
@@ -304,11 +305,12 @@ export const downloadFundRequisitionPdf = async (
         ]
 
   if (shouldRenderSignatures && signatories.length > 0) {
-    renderPdfSignatures(doc, signatories, lastTableY + 8, {
+    renderPdfSignatures(doc, signatories, lastTableY + style.spacing.signatureTopMargin, {
       leftMargin: 14,
       rightMargin: 14,
       lineWidth: 70,
       bottomMargin: 14,
+      printStyle: style.settings,
       onNewPageRequired: () => {
         drawUniformHeader()
       }
@@ -317,9 +319,24 @@ export const downloadFundRequisitionPdf = async (
 
   // Apply uniform standard footer across all pages
   const docCode = formatDocCodeWithDate('FRQ', options?.documentDate || request.createdAt || new Date())
-  applyStandardPdfFooters(doc, docCode, { leftMargin: 14, rightMargin: 14 })
+  applyStandardPdfFooters(doc, docCode, { leftMargin: 14, rightMargin: 14, printStyle: style.settings })
 
-  // Trigger download
+  return doc
+}
+
+export const downloadFundRequisitionPdf = async (
+  request: FinanceFundRequest,
+  options?: FundRequisitionPdfOptions
+): Promise<void> => {
+  const doc = await generateFundRequisitionPdfDoc(request, options)
   const safeFilename = `Fund_Requisition_${request.referenceNumber || 'Voucher'}_${request.dateNeeded || 'Date'}.pdf`
   doc.save(safeFilename)
+}
+
+export const generateFundRequisitionPdfBlob = async (
+  request: FinanceFundRequest,
+  options?: FundRequisitionPdfOptions
+): Promise<Blob> => {
+  const doc = await generateFundRequisitionPdfDoc(request, options)
+  return doc.output('blob')
 }

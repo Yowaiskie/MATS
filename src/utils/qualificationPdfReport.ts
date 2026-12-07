@@ -4,6 +4,8 @@ import type { MemberQualificationResult, CategoryRule } from '@/types/attendance
 import { SCHEDULE_CATEGORIES } from '@/types/attendanceCategory'
 import { getFullName } from '@/utils/member'
 import type { SignatureConfig } from '@/types/signature'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
 import { renderPdfSignatures } from '@/utils/pdfSignatureHelper'
 import { formatDocCodeWithDate, applyStandardPdfFooters } from '@/utils/pdfFooterHelper'
 
@@ -39,24 +41,26 @@ export interface QualificationPdfOptions {
   presetName?: string
   activeRules: CategoryRule[]
   signatureConfig?: SignatureConfig
+  printStyle?: Partial<PdfPrintSettings>
 }
 
 /**
  * Generates an official landscape PDF report for Member Qualifications & Renewal.
  * Uniform styling with dual logos, parish header, criteria summary, color-coded badges, footers, and signatures.
  */
-export const downloadQualificationsReportPdf = async (
+export const generateQualificationsReportPdfDoc = async (
   results: MemberQualificationResult[],
   options: QualificationPdfOptions
-): Promise<void> => {
+): Promise<jsPDF> => {
   const now = new Date()
   const dateStr = formatDate(now)
   const timeStr = formatTime(now)
+  const style = resolvePdfPrintMetrics(options.printStyle)
 
   const doc = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
-    format: 'a4',
+    format: style.format,
   })
 
   const pageWidth = doc.internal.pageSize.getWidth()
@@ -91,19 +95,19 @@ export const downloadQualificationsReportPdf = async (
       doc.addImage(logoParish, 'PNG', pageWidth - 28, 6.5, 16, 16)
     }
 
-    doc.setFont('times', 'bolditalic')
-    doc.setFontSize(16)
-    doc.setTextColor(15, 23, 42)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.headerOrg)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text('Ministry of Altar Servers', 14, 14)
 
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(10)
-    doc.setTextColor(51, 65, 85)
-    doc.text('Sacred Heart of Jesus Parish - Mbs', 14, 19.5)
+    doc.setFont(style.font, 'normal')
+    doc.setFontSize(style.sizes.headerSub)
+    doc.setTextColor(...style.colors.textPrimary)
+    doc.text('Sacred Heart of Jesus Parish - MBS', 14, 19.5)
     doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', 14, 24)
 
     // Horizontal Divider Line
-    doc.setDrawColor(30, 41, 59)
+    doc.setDrawColor(...style.colors.textPrimary)
     doc.setLineWidth(0.6)
     doc.line(14, 28, pageWidth - 14, 28)
   }
@@ -111,16 +115,16 @@ export const downloadQualificationsReportPdf = async (
   // 3. Document Title
   const defaultTitle = 'MEMBER ATTENDANCE EVALUATION & RENEWAL QUALIFICATIONS REPORT'
   const titleText = (options.documentTitle?.trim() || defaultTitle).toUpperCase()
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(13.5)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.docTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   const titleWidth = doc.getTextWidth(titleText)
-  const titleX = (pageWidth - titleWidth) / 2
+  const titleX = Math.max(14, (pageWidth - titleWidth) / 2)
   const titleY = 36
   doc.text(titleText, titleX, titleY)
   doc.setLineWidth(0.5)
-  doc.setDrawColor(15, 23, 42)
-  doc.line(titleX, titleY + 1.2, titleX + titleWidth, titleY + 1.2)
+  doc.setDrawColor(...style.colors.textPrimary)
+  doc.line(titleX, titleY + 1.2, Math.min(pageWidth - 14, titleX + titleWidth), titleY + 1.2)
 
   // 4. Sub-header Metadata Row
   const dateRange = options.dateRange
@@ -131,9 +135,9 @@ export const downloadQualificationsReportPdf = async (
   const qualifiedCount = results.filter(r => r.isQualified).length
   const deficientCount = results.length - qualifiedCount
 
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8.5)
-  doc.setTextColor(71, 85, 105)
+  doc.setFont(style.font, 'normal')
+  doc.setFontSize(style.sizes.denseTableBody)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text(`Covered Period: ${rangeSubtitle}  •  Preset: ${options.presetName || 'Custom Criteria'}`, 14, 43)
   doc.text(
     `Generated: ${dateStr} at ${timeStr}  •  Total: ${results.length} (Qualified: ${qualifiedCount}, Deficient: ${deficientCount})`,
@@ -149,10 +153,10 @@ export const downloadQualificationsReportPdf = async (
     return `${label}: Min ${r.minRate || 0}%`
   }).join('  •  ')
 
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(8)
-  doc.setTextColor(100, 116, 139)
-  doc.text(`Qualification Rules: ${criteriaSummary || 'None specified'}`, 14, 48)
+  doc.setFont(style.font, 'normal')
+  doc.setFontSize(style.sizes.denseTableBody)
+  doc.setTextColor(...style.colors.textSecondary)
+  doc.text(`Qualification Rules: ${criteriaSummary || 'None specified'}`, 14, 48.5)
 
   // 5. Table Data Rows
   const tableRows = results.map((r, idx) => {
@@ -176,7 +180,7 @@ export const downloadQualificationsReportPdf = async (
 
   // 6. Draw Table
   autoTable(doc, {
-    startY: 52,
+    startY: 53,
     head: [[
       '#',
       'Name of Altar Server',
@@ -191,33 +195,38 @@ export const downloadQualificationsReportPdf = async (
     ]],
     body: tableRows,
     theme: 'grid',
+    styles: {
+      font: style.font,
+      lineColor: style.colors.border,
+      lineWidth: style.colors.lineWidth
+    },
     headStyles: {
-      fillColor: [30, 41, 59],
-      textColor: [255, 255, 255],
+      fillColor: style.colors.headFill,
+      textColor: style.colors.headText,
       fontStyle: 'bold',
-      fontSize: 8,
+      fontSize: style.sizes.denseTableHead,
       halign: 'center',
-      cellPadding: 2.5
+      cellPadding: style.sizes.cellPadding
     },
     bodyStyles: {
-      fontSize: 7.5,
-      cellPadding: 2,
-      textColor: [15, 23, 42]
+      fontSize: style.sizes.denseTableBody,
+      cellPadding: style.sizes.cellPadding,
+      textColor: style.colors.textPrimary
     },
     alternateRowStyles: {
-      fillColor: [248, 250, 252]
+      fillColor: style.colors.altRowFill
     },
     columnStyles: {
       0: { halign: 'center', cellWidth: 9 },
-      1: { fontStyle: 'bold', cellWidth: 50 },
-      2: { cellWidth: 26 },
-      3: { cellWidth: 32 },
-      4: { halign: 'center', cellWidth: 26 },
-      5: { halign: 'center', cellWidth: 26 },
-      6: { halign: 'center', cellWidth: 26 },
+      1: { fontStyle: 'bold', cellWidth: 48 },
+      2: { cellWidth: 25 },
+      3: { cellWidth: 30 },
+      4: { halign: 'center', cellWidth: 25 },
+      5: { halign: 'center', cellWidth: 25 },
+      6: { halign: 'center', cellWidth: 25 },
       7: { halign: 'center', fontStyle: 'bold', cellWidth: 20 },
       8: { halign: 'center', fontStyle: 'bold', cellWidth: 22 },
-      9: { cellWidth: 'auto', fontSize: 7 }
+      9: { cellWidth: 'auto' }
     },
     margin: { left: 14, right: 14, top: 32, bottom: 20 },
     didDrawPage: () => {
@@ -226,10 +235,10 @@ export const downloadQualificationsReportPdf = async (
     didParseCell: (data) => {
       if (data.section === 'body' && data.column.index === 8) {
         if (data.cell.raw === 'QUALIFIED') {
-          data.cell.styles.textColor = [16, 149, 93]
+          data.cell.styles.textColor = style.colors.positiveText
           data.cell.styles.fontStyle = 'bold'
         } else if (data.cell.raw === 'DEFICIENT') {
-          data.cell.styles.textColor = [225, 29, 72]
+          data.cell.styles.textColor = style.colors.negativeText
           data.cell.styles.fontStyle = 'bold'
         }
       }
@@ -239,9 +248,10 @@ export const downloadQualificationsReportPdf = async (
   // 7. Dynamic Signatures Section
   const finalY = (doc as any).lastAutoTable?.finalY ?? 60
   if (options.signatureConfig?.enabled && options.signatureConfig.signatories.length > 0) {
-    renderPdfSignatures(doc, options.signatureConfig.signatories, finalY + 8, {
+    renderPdfSignatures(doc, options.signatureConfig.signatories, finalY + style.spacing.signatureTopMargin, {
       leftMargin: 14,
       rightMargin: 14,
+      printStyle: style.settings,
       onNewPageRequired: () => {
         drawUniformHeader()
       }
@@ -252,10 +262,26 @@ export const downloadQualificationsReportPdf = async (
   const docCode = formatDocCodeWithDate('MATS-QUAL', now)
   applyStandardPdfFooters(doc, docCode, {
     leftMargin: 14,
-    rightMargin: 14
+    rightMargin: 14,
+    printStyle: style.settings
   })
 
-  // 9. Save PDF
+  return doc
+}
+
+export const downloadQualificationsReportPdf = async (
+  results: MemberQualificationResult[],
+  options: QualificationPdfOptions
+): Promise<void> => {
+  const doc = await generateQualificationsReportPdfDoc(results, options)
   const filename = `MATS_Renewal_Qualifications_${options.presetName ? options.presetName.replace(/\s+/g, '_') : 'Report'}_${options.dateRange?.start || 'Start'}_to_${options.dateRange?.end || 'Present'}.pdf`
   doc.save(filename)
+}
+
+export const generateQualificationsReportPdfBlob = async (
+  results: MemberQualificationResult[],
+  options: QualificationPdfOptions
+): Promise<Blob> => {
+  const doc = await generateQualificationsReportPdfDoc(results, options)
+  return doc.output('blob')
 }

@@ -2,10 +2,14 @@ import React, { useState, useEffect, useMemo } from 'react'
 import { Modal } from '@/components/Modal'
 import { Button, CustomSelect, useToast } from '@/components'
 import { DynamicSignatureConfig } from '@/components/signatures/DynamicSignatureConfig'
+import { PdfPrintStyleBar } from '@/components/pdf/PdfPrintStyleBar'
+import { PdfLivePreview } from '@/components/pdf/PdfLivePreview'
 import type { SignatureConfig } from '@/types/signature'
 import { DEFAULT_MINISTRY_NAME, DEFAULT_PARISH_NAME } from '@/types/signature'
 import type { MemberReportRow } from '@/services/reportService'
-import { downloadMembersReportPdf, type PaperSize } from '@/utils/memberPdfReport'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { getActivePdfPrintSettings } from '@/utils/pdfPrintStyle'
+import { downloadMembersReportPdf, generateMembersReportPdfBlob, type PaperSize } from '@/utils/memberPdfReport'
 import { eventFormService } from '@/services/eventFormService'
 import { eventFormQuestionService } from '@/services/eventFormQuestionService'
 import { eventFormResponseService } from '@/services/eventFormResponseService'
@@ -43,6 +47,8 @@ export const MemberReportExportModal: React.FC<MemberReportExportModalProps> = (
   // Report Type: standard or pastoral_evaluation
   const [reportType, setReportType] = useState<'standard' | 'pastoral_evaluation'>('standard')
   const [paperSize, setPaperSize] = useState<PaperSize>('long')
+  const [printStyle, setPrintStyle] = useState<PdfPrintSettings>(() => getActivePdfPrintSettings())
+  const [showPreview, setShowPreview] = useState(false)
   const [documentTitle, setDocumentTitle] = useState('Ministry of Altar Servers')
 
   // Distinct available ranks in current rows
@@ -345,19 +351,22 @@ export const MemberReportExportModal: React.FC<MemberReportExportModalProps> = (
     toast.info('Draft Cleared', 'Reset all evaluations.')
   }
 
+  const pdfOptions = {
+    dateRange,
+    documentTitle: documentTitle.trim() || 'Ministry of Altar Servers',
+    signatureConfig: signatureConfig.enabled ? signatureConfig : undefined,
+    paperSize,
+    reportType,
+    evaluationsMap: reportType === 'pastoral_evaluation' ? evaluations : undefined,
+    selectedRanks: selectedRanks.length > 0 ? selectedRanks : undefined,
+    printStyle
+  }
+
   const handleDownload = async () => {
     setIsGenerating(true)
     setErrorMsg(null)
     try {
-      await downloadMembersReportPdf(filteredRows, {
-        dateRange,
-        documentTitle: documentTitle.trim() || 'Ministry of Altar Servers',
-        signatureConfig: signatureConfig.enabled ? signatureConfig : undefined,
-        paperSize,
-        reportType,
-        evaluationsMap: reportType === 'pastoral_evaluation' ? evaluations : undefined,
-        selectedRanks: selectedRanks.length > 0 ? selectedRanks : undefined
-      })
+      await downloadMembersReportPdf(filteredRows, pdfOptions)
       onClose()
     } catch (err: any) {
       console.error('Failed to generate Member Masterlist PDF report:', err)
@@ -825,6 +834,22 @@ export const MemberReportExportModal: React.FC<MemberReportExportModalProps> = (
         </div>
 
         {/* 6. DYNAMIC SIGNATURE CONFIGURATION */}
+        <PdfPrintStyleBar
+          value={printStyle}
+          onChange={setPrintStyle}
+          onOpenPreview={() => setShowPreview(prev => !prev)}
+          isPreviewOpen={showPreview}
+          hidePaperSize
+        />
+
+        <PdfLivePreview
+          isOpen={showPreview}
+          title={reportType === 'pastoral_evaluation' ? 'Pastoral Evaluation Report — 1:1 Print Preview' : 'Member Masterlist Report — 1:1 Print Preview'}
+          generateBlob={() => generateMembersReportPdfBlob(filteredRows, pdfOptions)}
+          refreshKey={JSON.stringify({ documentTitle, paperSize, reportType, selectedRanks, printStyle, signatureConfig, count: filteredRows.length })}
+          onClose={() => setShowPreview(false)}
+        />
+
         <DynamicSignatureConfig
           value={signatureConfig}
           onChange={setSignatureConfig}

@@ -1,4 +1,6 @@
 import type jsPDF from 'jspdf'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
 
 /**
  * Formats a given date (or current date) into MMDDYY format.
@@ -25,6 +27,7 @@ export interface StandardFooterOptions {
   rightMargin?: number
   bottomMargin?: number
   footerLineOffset?: number
+  printStyle?: Partial<PdfPrintSettings>
 }
 
 /**
@@ -49,15 +52,17 @@ export const drawStandardPdfFooter = (
   const lineY = pageHeight - (options?.footerLineOffset ?? 11.5)
   const textY = pageHeight - bottomMargin
 
+  const metrics = resolvePdfPrintMetrics(options?.printStyle)
+
   // 1. Horizontal Divider Line
-  doc.setDrawColor(0, 0, 0)
+  doc.setDrawColor(...metrics.colors.textPrimary)
   doc.setLineWidth(0.5)
   doc.line(leftMargin, lineY, pageWidth - rightMargin, lineY)
 
   // 2. Footer Text
-  doc.setFont('times', 'normal')
-  doc.setFontSize(9.5)
-  doc.setTextColor(0, 0, 0)
+  doc.setFont(metrics.font, 'normal')
+  doc.setFontSize(metrics.sizes.footer)
+  doc.setTextColor(...metrics.colors.textPrimary)
 
   // Left
   doc.text('MAS-KoA-SHJP.mbs', leftMargin, textY, { align: 'left' })

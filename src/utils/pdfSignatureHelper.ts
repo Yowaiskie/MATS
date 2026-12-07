@@ -1,5 +1,7 @@
 import type jsPDF from 'jspdf'
 import type { SignatoryItem } from '@/types/signature'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
 
 export interface PdfSignatureOptions {
   leftMargin?: number
@@ -7,6 +9,7 @@ export interface PdfSignatureOptions {
   bottomMargin?: number
   topMarginOnNewPage?: number
   lineWidth?: number
+  printStyle?: Partial<PdfPrintSettings>
   onNewPageRequired?: () => void
 }
 
@@ -26,11 +29,12 @@ export const renderPdfSignatures = (
     return startY
   }
 
+  const metrics = resolvePdfPrintMetrics(options.printStyle)
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
   const leftMargin = options.leftMargin ?? 14
   const rightMargin = options.rightMargin ?? 14
-  const bottomMargin = options.bottomMargin ?? 10
+  const bottomMargin = options.bottomMargin ?? 12
   const topMarginOnNewPage = options.topMarginOnNewPage ?? 42
   const contentWidth = pageWidth - leftMargin - rightMargin
 
@@ -38,9 +42,14 @@ export const renderPdfSignatures = (
   const col1Signatories = signatories.filter(s => s.column === 1 || !s.column)
   const col2Signatories = signatories.filter(s => s.column === 2)
 
-  // Block metrics - compact & proportional
-  const sigBlockHeight = 22 // Height per signature block in mm
-  const sigGap = 4 // Vertical gap between stacked signatures in the same column
+  // Block metrics scaled cleanly to active text scale
+  const sigBlockHeight =
+    metrics.settings.textScale === 'large'
+      ? 29
+      : metrics.settings.textScale === 'compact'
+        ? 23
+        : 26
+  const sigGap = metrics.settings.textScale === 'large' ? 6 : 5
 
   const maxColCount = Math.max(col1Signatories.length, col2Signatories.length)
   const totalRequiredHeight = maxColCount * sigBlockHeight + Math.max(0, maxColCount - 1) * sigGap + 2
@@ -64,54 +73,55 @@ export const renderPdfSignatures = (
 
   // Helper to draw a single signature block
   const drawSignatory = (sig: SignatoryItem, x: number, y: number) => {
-    let blockY = y
+    const blockY = y
 
     // 1. Role Label (e.g. "Prepared by:", "Approved by:")
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(8.5)
-    doc.setTextColor(0, 0, 0)
+    doc.setFont(metrics.font, 'bold')
+    doc.setFontSize(metrics.sizes.sigLabel)
+    doc.setTextColor(...metrics.colors.textPrimary)
     doc.text(sig.label || 'Authorized Signature:', x, blockY)
 
     // 2. Space for Signature (optional image, or clear writing area)
-    const signAreaY = blockY + 9
+    const signAreaY = blockY + 10
     if (sig.signatureImageUrl) {
       try {
-        doc.addImage(sig.signatureImageUrl, 'PNG', x + 4, blockY + 1, 40, 8)
+        doc.addImage(sig.signatureImageUrl, 'PNG', x + 4, blockY + 1.2, 40, 8.5)
       } catch (err) {
         console.warn('Failed to draw signature image in PDF:', err)
       }
     }
 
     // 3. Signature Underline
-    doc.setDrawColor(0, 0, 0)
+    doc.setDrawColor(...metrics.colors.textPrimary)
     doc.setLineWidth(0.45)
     doc.line(x, signAreaY, x + signatureLineLength, signAreaY)
 
     // 4. Signatory Full Name (Bold Uppercase) - omit when intentionally left blank
     const trimmedName = sig.name?.trim() || ''
-    let nextTextY = signAreaY + 3.8
+    const lineStep = metrics.settings.textScale === 'large' ? 4.4 : 3.8
+    let nextTextY = signAreaY + lineStep + 0.4
     if (trimmedName) {
-      doc.setFont('helvetica', 'bold')
-      doc.setFontSize(9)
-      doc.setTextColor(0, 0, 0)
-      doc.text(trimmedName.toUpperCase(), x, signAreaY + 3.8)
-      nextTextY = signAreaY + 7.2
+      doc.setFont(metrics.font, 'bold')
+      doc.setFontSize(metrics.sizes.sigName)
+      doc.setTextColor(...metrics.colors.textPrimary)
+      doc.text(trimmedName.toUpperCase(), x, nextTextY)
+      nextTextY += lineStep + 0.3
     }
 
     // 5. Title / Position
     if (sig.title?.trim()) {
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(8)
-      doc.setTextColor(0, 0, 0)
+      doc.setFont(metrics.font, 'normal')
+      doc.setFontSize(metrics.sizes.sigTitle)
+      doc.setTextColor(...metrics.colors.textPrimary)
       doc.text(sig.title.trim(), x, nextTextY)
-      nextTextY += 3.2
+      nextTextY += lineStep
     }
 
     // 6. Organization / Parish
     if (sig.organization?.trim()) {
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(7.5)
-      doc.setTextColor(30, 30, 30)
+      doc.setFont(metrics.font, 'normal')
+      doc.setFontSize(metrics.sizes.sigOrg)
+      doc.setTextColor(...metrics.colors.textSecondary)
       doc.text(sig.organization.trim(), x, nextTextY)
     }
   }

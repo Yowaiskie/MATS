@@ -2,6 +2,8 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import type { FinanceFundRequest } from '@/types/finance'
 import type { SignatureConfig } from '@/types/signature'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
 import { renderPdfSignatures } from '@/utils/pdfSignatureHelper'
 import { formatDocCodeWithDate, applyStandardPdfFooters } from '@/utils/pdfFooterHelper'
 
@@ -36,23 +38,25 @@ export interface LiquidationReportPdfOptions {
   tablePadding?: number
   sectionSpacing?: number
   signatureTopMargin?: number
+  printStyle?: Partial<PdfPrintSettings>
 }
 
 export const generateLiquidationReportPdfDoc = async (
   request: FinanceFundRequest,
   options?: LiquidationReportPdfOptions
 ): Promise<jsPDF> => {
+  const style = resolvePdfPrintMetrics(options?.printStyle)
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
-    format: 'a4'
+    format: style.format
   })
 
   const pageWidth = doc.internal.pageSize.getWidth()
 
-  const tablePadding = options?.tablePadding ?? 2.2
-  const sectionSpacing = options?.sectionSpacing ?? 7.0
-  const signatureTopMargin = options?.signatureTopMargin ?? 12.0
+  const tablePadding = options?.tablePadding ?? style.sizes.cellPadding
+  const sectionSpacing = options?.sectionSpacing ?? style.spacing.sectionSpacing
+  const signatureTopMargin = options?.signatureTopMargin ?? style.spacing.signatureTopMargin
 
   // 1. Prepare Logos for Header
   let logoParish: HTMLImageElement | null = null
@@ -98,38 +102,38 @@ export const generateLiquidationReportPdfDoc = async (
     }
 
     // Left Parish Text
-    doc.setFont('times', 'bolditalic')
-    doc.setFontSize(14)
-    doc.setTextColor(0, 0, 0)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.headerOrg)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text('Ministry of Altar Servers', 14, 10.5)
 
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(8.5)
-    doc.setTextColor(0, 0, 0)
-    doc.text('Sacred Heart of Jesus Parish - Mbs', 14, 15)
-    doc.setFont('helvetica', 'normal')
-    doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', 14, 19)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.headerSub)
+    doc.setTextColor(...style.colors.textPrimary)
+    doc.text('Sacred Heart of Jesus Parish - MBS', 14, 15.2)
+    doc.setFont(style.font, 'normal')
+    doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', 14, 19.5)
 
     // Horizontal Header Divider Line
-    doc.setDrawColor(0, 0, 0)
+    doc.setDrawColor(...style.colors.textPrimary)
     doc.setLineWidth(0.65)
-    doc.line(14, 22, pageWidth - 14, 22)
+    doc.line(14, 22.5, pageWidth - 14, 22.5)
   }
 
   drawUniformHeader()
 
-  let cursorY = 26
+  let cursorY = 27.5
 
   // Top Right: Date
   const rawDate = options?.liquidationDate || request.liquidationDate || (request.liquidatedAt ? new Date() : new Date())
   const repDateStr = formatDateUpper(rawDate)
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.body)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text(repDateStr, pageWidth - 14, cursorY, { align: 'right' })
 
   // Spacing gap between Date and Memo details block (To, From, Re)
-  cursorY += 6
+  cursorY += Math.max(5.5, sectionSpacing)
 
   // Header Lines: To, From, Re
   const toName = options?.liquidationTo !== undefined ? options.liquidationTo.trim() : (request.liquidationTo?.trim() || 'Rev. Fr. ILDEFONSO DE GUZMAN JR.')
@@ -138,43 +142,45 @@ export const generateLiquidationReportPdfDoc = async (
   const reSubject = options?.liquidationSubject !== undefined ? options.liquidationSubject.trim() : 'Liquidation Report'
 
   // To:
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(9)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.body)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('To:', 14, cursorY)
-  doc.setFont('helvetica', 'bold')
-  doc.text(toName || '-', 26, cursorY)
+  doc.setFont(style.font, 'bold')
+  doc.text(toName || '-', 30, cursorY)
   if (toTitle) {
-    cursorY += 4.5
-    doc.setFont('helvetica', 'normal')
-    doc.text(toTitle, 26, cursorY)
+    cursorY += style.sizes.lineHeight
+    doc.setFont(style.font, 'normal')
+    doc.text(toTitle, 30, cursorY)
   }
-  cursorY += 5
+  cursorY += style.sizes.lineHeight
 
   // From:
-  doc.setFont('helvetica', 'normal')
+  doc.setFont(style.font, 'bold')
   doc.text('From:', 14, cursorY)
-  doc.setFont('helvetica', 'bold')
-  doc.text(fromName, 26, cursorY)
-  cursorY += 5
+  doc.setFont(style.font, 'normal')
+  doc.text(fromName, 30, cursorY)
+  cursorY += style.sizes.lineHeight
 
   // Re:
-  doc.setFont('helvetica', 'normal')
+  doc.setFont(style.font, 'bold')
   doc.text('Re:', 14, cursorY)
-  doc.setFont('helvetica', 'normal')
-  doc.text(reSubject, 26, cursorY)
-  cursorY += 4.5
-
-  // Horizontal separator line under memo header
-  doc.setDrawColor(15, 23, 42)
-  doc.setLineWidth(0.6)
-  doc.line(14, cursorY, pageWidth - 14, cursorY)
+  doc.setFont(style.font, 'normal')
+  doc.text(reSubject, 30, cursorY)
   cursorY += 4
 
+  // Horizontal separator line under memo header
+  doc.setDrawColor(...style.colors.textPrimary)
+  doc.setLineWidth(0.6)
+  doc.line(14, cursorY, pageWidth - 14, cursorY)
+  cursorY += sectionSpacing
+
   // 1. Section: BUDGET INFO | SPONSORS
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.sectionTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('BUDGET INFO | SPONSORS', 14, cursorY)
-  cursorY += 1.5
+  cursorY += 2.5
 
   const budgetSources = request.budgetSources !== undefined
     ? request.budgetSources
@@ -198,8 +204,8 @@ export const generateLiquidationReportPdfDoc = async (
       ]
 
   budgetTableBody.push([
-    { content: 'TOTAL AMOUNT RECEIVED', styles: { fontStyle: 'bold', fontSize: 9, halign: 'center' } } as any,
-    { content: `P ${totalBudget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, styles: { fontStyle: 'bold', fontSize: 9, halign: 'right' } } as any
+    { content: 'TOTAL AMOUNT RECEIVED', styles: { fontStyle: 'bold', fontSize: style.sizes.tableHead, halign: 'center' } } as any,
+    { content: `P ${totalBudget.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, styles: { fontStyle: 'bold', fontSize: style.sizes.tableHead, halign: 'right' } } as any
   ])
 
   autoTable(doc, {
@@ -208,37 +214,38 @@ export const generateLiquidationReportPdfDoc = async (
     body: budgetTableBody,
     theme: 'grid',
     headStyles: {
-      fillColor: [255, 255, 255],
-      textColor: [15, 23, 42],
+      fillColor: style.colors.headFill,
+      textColor: style.colors.headText,
       fontStyle: 'bold',
-      fontSize: 8.5,
+      fontSize: style.sizes.tableHead,
       halign: 'center',
-      lineColor: [15, 23, 42],
-      lineWidth: 0.25
+      lineColor: style.colors.border,
+      lineWidth: 0.3
     },
     bodyStyles: {
-      textColor: [15, 23, 42],
-      fontSize: 8,
-      lineColor: [15, 23, 42],
-      lineWidth: 0.2,
+      textColor: style.colors.textPrimary,
+      fontSize: style.sizes.tableBody,
+      lineColor: style.colors.border,
+      lineWidth: style.colors.lineWidth,
       cellPadding: tablePadding
     },
     columnStyles: {
-      0: { halign: 'left', cellWidth: 130 },
-      1: { halign: 'right', cellWidth: 52 }
+      0: { halign: 'left', cellWidth: 'auto' },
+      1: { halign: 'right', cellWidth: 48 }
     },
-    styles: { font: 'helvetica', overflow: 'linebreak' },
+    styles: { font: style.font, overflow: 'linebreak' },
     margin: { left: 14, right: 14 }
   })
 
-  let table1Y = (doc as any).lastAutoTable?.finalY || cursorY + 20
+  const table1Y = (doc as any).lastAutoTable?.finalY || cursorY + 20
 
   // 2. Section: EXPENSES
   cursorY = table1Y + sectionSpacing
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.sectionTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('EXPENSES', 14, cursorY)
-  cursorY += 1.5
+  cursorY += 2.5
 
   const expenses = request.liquidationExpenses !== undefined
     ? request.liquidationExpenses
@@ -291,8 +298,8 @@ export const generateLiquidationReportPdfDoc = async (
       ]
 
   expenseTableBody.push([
-    { content: 'TOTAL', colSpan: 2, styles: { fontStyle: 'bold', fontSize: 9, halign: 'center' } } as any,
-    { content: `P ${totalExpenses.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, styles: { fontStyle: 'bold', fontSize: 9, halign: 'right' } } as any
+    { content: 'TOTAL', colSpan: 2, styles: { fontStyle: 'bold', fontSize: style.sizes.tableHead, halign: 'center' } } as any,
+    { content: `P ${totalExpenses.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, styles: { fontStyle: 'bold', fontSize: style.sizes.tableHead, halign: 'right' } } as any
   ])
 
   autoTable(doc, {
@@ -301,38 +308,39 @@ export const generateLiquidationReportPdfDoc = async (
     body: expenseTableBody,
     theme: 'grid',
     headStyles: {
-      fillColor: [255, 255, 255],
-      textColor: [15, 23, 42],
+      fillColor: style.colors.headFill,
+      textColor: style.colors.headText,
       fontStyle: 'bold',
-      fontSize: 8.5,
+      fontSize: style.sizes.tableHead,
       halign: 'center',
-      lineColor: [15, 23, 42],
-      lineWidth: 0.25
+      lineColor: style.colors.border,
+      lineWidth: 0.3
     },
     bodyStyles: {
-      textColor: [15, 23, 42],
-      fontSize: 8,
-      lineColor: [15, 23, 42],
-      lineWidth: 0.2,
+      textColor: style.colors.textPrimary,
+      fontSize: style.sizes.tableBody,
+      lineColor: style.colors.border,
+      lineWidth: style.colors.lineWidth,
       cellPadding: tablePadding
     },
     columnStyles: {
-      0: { halign: 'left', cellWidth: 48 },
-      1: { halign: 'left', cellWidth: 82 },
-      2: { halign: 'right', cellWidth: 52 }
+      0: { halign: 'left', cellWidth: 46 },
+      1: { halign: 'left', cellWidth: 'auto' },
+      2: { halign: 'right', cellWidth: 46 }
     },
-    styles: { font: 'helvetica', overflow: 'linebreak' },
+    styles: { font: style.font, overflow: 'linebreak' },
     margin: { left: 14, right: 14 }
   })
 
-  let table2Y = (doc as any).lastAutoTable?.finalY || cursorY + 20
+  const table2Y = (doc as any).lastAutoTable?.finalY || cursorY + 20
 
   // 3. Section: SUMMARY Table
   cursorY = table2Y + sectionSpacing
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.sectionTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('SUMMARY', 14, cursorY)
-  cursorY += 1.5
+  cursorY += 2.5
 
   const returnedVal = Math.max(0, totalBudget - totalExpenses)
   const reimbursedVal = Math.max(0, totalExpenses - totalBudget)
@@ -361,17 +369,17 @@ export const generateLiquidationReportPdfDoc = async (
     body: summaryRows,
     theme: 'grid',
     bodyStyles: {
-      textColor: [15, 23, 42],
-      fontSize: 8.5,
-      lineColor: [15, 23, 42],
-      lineWidth: 0.2,
+      textColor: style.colors.textPrimary,
+      fontSize: style.sizes.tableBody,
+      lineColor: style.colors.border,
+      lineWidth: style.colors.lineWidth,
       cellPadding: tablePadding
     },
     columnStyles: {
       0: { cellWidth: 55 },
-      1: { cellWidth: 127 }
+      1: { cellWidth: 'auto' }
     },
-    styles: { font: 'helvetica' },
+    styles: { font: style.font },
     margin: { left: 14, right: 14 }
   })
 
@@ -416,6 +424,7 @@ export const generateLiquidationReportPdfDoc = async (
       rightMargin: 14,
       lineWidth: 70,
       bottomMargin: 14,
+      printStyle: style.settings,
       onNewPageRequired: () => {
         drawUniformHeader()
       }
@@ -424,7 +433,7 @@ export const generateLiquidationReportPdfDoc = async (
 
   // Apply uniform standard footer across all pages
   const docCode = formatDocCodeWithDate('LQR', options?.liquidationDate || request.liquidationDate || request.dateNeeded)
-  applyStandardPdfFooters(doc, docCode, { leftMargin: 14, rightMargin: 14 })
+  applyStandardPdfFooters(doc, docCode, { leftMargin: 14, rightMargin: 14, printStyle: style.settings })
 
   return doc
 }
@@ -436,6 +445,14 @@ export const downloadLiquidationReportPdf = async (
   const doc = await generateLiquidationReportPdfDoc(request, options)
   const safeFilename = `Liquidation_Report_${request.referenceNumber || 'Report'}_${request.dateNeeded || 'Date'}.pdf`
   doc.save(safeFilename)
+}
+
+export const generateLiquidationReportPdfBlob = async (
+  request: FinanceFundRequest,
+  options?: LiquidationReportPdfOptions
+): Promise<Blob> => {
+  const doc = await generateLiquidationReportPdfDoc(request, options)
+  return doc.output('blob')
 }
 
 export const getLiquidationReportPdfBlobUrl = async (

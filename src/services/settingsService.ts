@@ -10,6 +10,12 @@ import type { OrderRotationSettings } from '@/types/orderRotation'
 import { DEFAULT_ORDER_ROTATION_SETTINGS } from '@/types/orderRotation'
 import type { ExcusePolicySettings } from '@/types/excuse'
 import { DEFAULT_EXCUSE_POLICY_SETTINGS } from '@/types/excuse'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import {
+  getCachedGlobalPdfPrintSettings,
+  normalizePdfPrintSettings,
+  setCachedGlobalPdfPrintSettings
+} from '@/utils/pdfPrintStyle'
 
 const SETTINGS_COLLECTION = 'settings'
 const REPORT_TEMPLATE_DOC = 'communityReport'
@@ -20,6 +26,7 @@ const QUALIFICATION_PRESETS_DOC = 'qualificationPresets'
 const ORDER_ROTATION_DOC = 'orderRotation'
 const EXCUSE_POLICY_DOC = 'excusePolicy'
 const PAX_TECUM_LANDING_DOC = 'paxTecumLanding'
+const PDF_PRINT_STYLE_DOC = 'pdfPrintStyle'
 const LOCAL_STORAGE_PRESETS_KEY = 'mats_dynamic_signature_presets_v2'
 const LOCAL_STORAGE_QUALIFICATION_KEY = 'mats_qualification_presets_v1'
 const LOCAL_STORAGE_ORDER_ROTATION_KEY = 'mats_order_rotation_settings_v1'
@@ -998,6 +1005,59 @@ export const settingsService = {
       performedBy,
       payload
     )
+  },
+
+  /**
+   * Fetches global default PDF print style & spacing settings (with localStorage cache).
+   */
+  async getPdfPrintSettings(): Promise<PdfPrintSettings> {
+    try {
+      const docRef = doc(db, SETTINGS_COLLECTION, PDF_PRINT_STYLE_DOC)
+      const snap = await getDoc(docRef)
+      if (snap.exists()) {
+        const normalized = normalizePdfPrintSettings(snap.data() as Partial<PdfPrintSettings>)
+        setCachedGlobalPdfPrintSettings(normalized)
+        return normalized
+      }
+      return getCachedGlobalPdfPrintSettings()
+    } catch (err) {
+      console.error('Failed to fetch PDF print style settings:', err)
+      return getCachedGlobalPdfPrintSettings()
+    }
+  },
+
+  /**
+   * Saves global default PDF print style & spacing settings (Admin only) with audit logging.
+   */
+  async savePdfPrintSettings(
+    settings: Partial<PdfPrintSettings>,
+    performedBy = 'System'
+  ): Promise<PdfPrintSettings> {
+    const docRef = doc(db, SETTINGS_COLLECTION, PDF_PRINT_STYLE_DOC)
+    const normalized = normalizePdfPrintSettings(settings)
+    const payload = {
+      fontFamily: normalized.fontFamily,
+      textScale: normalized.textScale,
+      contrastMode: normalized.contrastMode,
+      paperSize: normalized.paperSize,
+      sectionSpacing: normalized.sectionSpacing,
+      signatureTopMargin: normalized.signatureTopMargin,
+      updatedAt: serverTimestamp(),
+      updatedBy: performedBy
+    }
+
+    await setDoc(docRef, payload, { merge: true })
+    setCachedGlobalPdfPrintSettings({ ...normalized, updatedBy: performedBy })
+
+    await auditService.logAction(
+      'SETTINGS_UPDATE',
+      'settings',
+      `Updated global PDF Print Style (${normalized.fontFamily}, ${normalized.textScale}, ${normalized.contrastMode}, ${normalized.paperSize})`,
+      performedBy,
+      payload
+    )
+
+    return { ...normalized, updatedBy: performedBy }
   }
 }
 
