@@ -1,5 +1,7 @@
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
 import { formatDocCodeWithDate, drawStandardPdfFooter } from '@/utils/pdfFooterHelper'
 
 export interface SundayMassSlotExport {
@@ -45,17 +47,24 @@ const loadImage = (url: string): Promise<HTMLImageElement> => {
 
 /**
  * Generates the jsPDF Document object for the Service Assignment Schedule.
- * Compactly calibrated to fit on exactly 1 Long Bond Paper (8.5 x 13 in) Landscape page.
  */
 export const generateSchedulePdfDoc = async (
-  data: ServiceScheduleExportData
+  data: ServiceScheduleExportData,
+  printStyle?: Partial<PdfPrintSettings>
 ): Promise<jsPDF> => {
-  // Long Bond Paper: 8.5 x 13 inches in Landscape (330.2 mm width x 215.9 mm height)
+  const style = resolvePdfPrintMetrics(printStyle)
   const doc = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
-    format: [215.9, 330.2]
+    format: style.format
   })
+
+  const isCrisp = style.settings.contrastMode === 'print_crisp'
+  const dayHeaderFill: [number, number, number] = isCrisp ? [241, 245, 249] : [226, 240, 217]
+  const labelHeaderFill: [number, number, number] = isCrisp ? [241, 245, 249] : [217, 225, 242]
+  const headFont = style.sizes.denseTableHead
+  const bodyFont = style.sizes.denseTableBody
+  const sectionGap = Math.max(4, style.spacing.sectionSpacing - 1.5)
 
   const pageWidth = doc.internal.pageSize.getWidth()
   const leftMargin = 10
@@ -88,19 +97,19 @@ export const generateSchedulePdfDoc = async (
 
   // 2. Draw Uniform Official Header
   // Left: Parish Information
-  doc.setFont('times', 'bolditalic')
-  doc.setFontSize(15)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.headerOrg)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('Ministry of Altar Servers', leftMargin, 11)
 
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8.5)
-  doc.setTextColor(30, 41, 59)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.headerSub)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('SACRED HEART OF JESUS PARISH - MBS', leftMargin, 16)
 
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(7)
-  doc.setTextColor(71, 85, 105)
+  doc.setFont(style.font, 'normal')
+  doc.setFontSize(Math.max(8, style.sizes.headerSub - 0.5))
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', leftMargin, 20)
 
   // Center: Dual Logos
@@ -117,72 +126,72 @@ export const generateSchedulePdfDoc = async (
   }
 
   // Right: Title & Month/Year
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(13.5)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.docTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   const mainTitleText = 'Service Assignment Schedule'
   const titleWidth = doc.getTextWidth(mainTitleText)
   const titleRightX = pageWidth - rightMargin - titleWidth
   doc.text(mainTitleText, titleRightX, 13)
 
   // Underline for title
-  doc.setDrawColor(15, 23, 42)
+  doc.setDrawColor(...style.colors.textPrimary)
   doc.setLineWidth(0.5)
   doc.line(titleRightX, 14.2, titleRightX + titleWidth, 14.2)
 
   // Month & Year
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(12.5)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.sectionTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   const monthText = data.monthYearTitle.trim().toUpperCase()
   const monthWidth = doc.getTextWidth(monthText)
   doc.text(monthText, pageWidth - rightMargin - monthWidth, 21.5)
 
   // Header bottom border line
-  doc.setDrawColor(15, 23, 42)
+  doc.setDrawColor(...style.colors.textPrimary)
   doc.setLineWidth(0.5)
   doc.line(leftMargin, 25, pageWidth - rightMargin, 25)
 
   let currentY = 29.5
 
   // --- SECTION 1: SUNDAY MASSES (ACV) ---
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9.5)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.sectionTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('SUNDAY MASSES (ACV)', pageWidth / 2, currentY, { align: 'center' })
-  currentY += 2
+  currentY += 2.5
 
   const sundaySlots = data.sundayMasses.length > 0 ? data.sundayMasses : []
   const satSlots = sundaySlots.filter(s => s.dayName === 'Saturday')
   const sunSlots = sundaySlots.filter(s => s.dayName === 'Sunday')
 
-  const serversColWidth = 16
+  const serversColWidth = 18
 
   const headRow1: any[] = [
-    { content: '', styles: { fillColor: [217, 225, 242] } }
+    { content: '', styles: { fillColor: labelHeaderFill } }
   ]
   if (satSlots.length > 0) {
     headRow1.push({
       content: 'Saturday',
       colSpan: satSlots.length,
-      styles: { halign: 'center', fillColor: [226, 240, 217], fontStyle: 'bold' as const, fontSize: 8 }
+      styles: { halign: 'center', fillColor: dayHeaderFill, fontStyle: 'bold' as const, fontSize: headFont }
     })
   }
   if (sunSlots.length > 0) {
     headRow1.push({
       content: 'Sunday',
       colSpan: sunSlots.length,
-      styles: { halign: 'center', fillColor: [226, 240, 217], fontStyle: 'bold' as const, fontSize: 8 }
+      styles: { halign: 'center', fillColor: dayHeaderFill, fontStyle: 'bold' as const, fontSize: headFont }
     })
   }
 
   const headRow2: any[] = [
-    { content: '', styles: { fillColor: [217, 225, 242] } }
+    { content: '', styles: { fillColor: labelHeaderFill } }
   ]
   sundaySlots.forEach(slot => {
     headRow2.push({
       content: slot.timeLabel,
-      styles: { halign: 'center', fillColor: [226, 240, 217], fontStyle: 'bold' as const, fontSize: 6.8 }
+      styles: { halign: 'center', fillColor: dayHeaderFill, fontStyle: 'bold' as const, fontSize: Math.max(8, headFont - 1) }
     })
   })
 
@@ -191,11 +200,11 @@ export const generateSchedulePdfDoc = async (
     {
       content: 'Servers',
       styles: {
-        fillColor: [217, 225, 242],
+        fillColor: labelHeaderFill,
         fontStyle: 'bold' as const,
         halign: 'center',
         valign: 'middle',
-        fontSize: 8
+        fontSize: headFont
       }
     }
   ]
@@ -208,8 +217,8 @@ export const generateSchedulePdfDoc = async (
         fillColor: [255, 255, 255],
         halign: 'center',
         valign: 'top',
-        fontSize: 7,
-        cellPadding: 1.5
+        fontSize: bodyFont,
+        cellPadding: Math.max(1.5, style.sizes.cellPadding - 0.3)
       }
     })
   })
@@ -221,9 +230,10 @@ export const generateSchedulePdfDoc = async (
     body: [bodyRow],
     theme: 'grid',
     styles: {
-      lineColor: [0, 0, 0],
-      lineWidth: 0.25,
-      textColor: [0, 0, 0],
+      font: style.font,
+      lineColor: style.colors.border,
+      lineWidth: style.colors.lineWidth,
+      textColor: style.colors.textPrimary,
       overflow: 'linebreak'
     },
     columnStyles: {
@@ -231,21 +241,21 @@ export const generateSchedulePdfDoc = async (
     }
   })
 
-  currentY = (doc as any).lastAutoTable.finalY + 5
+  currentY = (doc as any).lastAutoTable.finalY + sectionGap
 
   // --- SECTION 2: WEEKDAY MASSES (SSV) ---
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9.5)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.sectionTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('WEEKDAY MASSES (SSV)', pageWidth / 2, currentY, { align: 'center' })
-  currentY += 2
+  currentY += 2.5
 
   const weekdayCols = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
   const weekdayHead: any[] = [
-    { content: 'Time \\ Day', styles: { fillColor: [217, 225, 242], halign: 'center', fontStyle: 'bold' as const, fontSize: 7.5 } },
+    { content: 'Time \\ Day', styles: { fillColor: labelHeaderFill, halign: 'center', fontStyle: 'bold' as const, fontSize: headFont } },
     ...weekdayCols.map(day => ({
       content: day,
-      styles: { fillColor: [226, 240, 217], halign: 'center', fontStyle: 'bold' as const, fontSize: 7.5 }
+      styles: { fillColor: dayHeaderFill, halign: 'center', fontStyle: 'bold' as const, fontSize: headFont }
     }))
   ]
 
@@ -253,18 +263,18 @@ export const generateSchedulePdfDoc = async (
     return [
       {
         content: row.timeLabel,
-        styles: { fillColor: [217, 225, 242], halign: 'center', valign: 'middle', fontStyle: 'bold' as const, fontSize: 7.5 }
+        styles: { fillColor: labelHeaderFill, halign: 'center', valign: 'middle', fontStyle: 'bold' as const, fontSize: bodyFont }
       },
-      { content: row.monday.length > 0 ? row.monday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: 7 } },
-      { content: row.tuesday.length > 0 ? row.tuesday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: 7 } },
-      { content: row.wednesday.length > 0 ? row.wednesday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: 7 } },
-      { content: row.thursday.length > 0 ? row.thursday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: 7 } },
-      { content: row.friday.length > 0 ? row.friday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: 7 } },
-      { content: row.saturday.length > 0 ? row.saturday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: 7 } }
+      { content: row.monday.length > 0 ? row.monday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: bodyFont } },
+      { content: row.tuesday.length > 0 ? row.tuesday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: bodyFont } },
+      { content: row.wednesday.length > 0 ? row.wednesday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: bodyFont } },
+      { content: row.thursday.length > 0 ? row.thursday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: bodyFont } },
+      { content: row.friday.length > 0 ? row.friday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: bodyFont } },
+      { content: row.saturday.length > 0 ? row.saturday.join('\n') : '----', styles: { halign: 'center', valign: 'middle', fontSize: bodyFont } }
     ]
   })
 
-  const timeDayWidth = 26
+  const timeDayWidth = 28
   const dayColWidth = (contentWidth - timeDayWidth) / 6
 
   autoTable(doc, {
@@ -274,10 +284,11 @@ export const generateSchedulePdfDoc = async (
     body: weekdayBodyRows,
     theme: 'grid',
     styles: {
-      lineColor: [0, 0, 0],
-      lineWidth: 0.25,
-      textColor: [0, 0, 0],
-      cellPadding: 1.8,
+      font: style.font,
+      lineColor: style.colors.border,
+      lineWidth: style.colors.lineWidth,
+      textColor: style.colors.textPrimary,
+      cellPadding: Math.max(1.6, style.sizes.cellPadding - 0.2),
       overflow: 'linebreak'
     },
     columnStyles: {
@@ -291,37 +302,37 @@ export const generateSchedulePdfDoc = async (
     }
   })
 
-  currentY = (doc as any).lastAutoTable.finalY + 5
+  currentY = (doc as any).lastAutoTable.finalY + sectionGap
 
   // --- SECTION 3: OTHER LITURGICAL CELEBRATIONS ---
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9.5)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.sectionTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text('OTHER LITURGICAL CELEBRATIONS', pageWidth / 2, currentY, { align: 'center' })
-  currentY += 2
+  currentY += 2.5
 
   const celebrationsHead: any[] = [
-    { content: 'Celebration', styles: { fillColor: [226, 240, 217], halign: 'center', fontStyle: 'bold' as const, fontSize: 8 } },
-    { content: 'Time and Date', styles: { fillColor: [226, 240, 217], halign: 'center', fontStyle: 'bold' as const, fontSize: 8 } },
-    { content: 'Vestment', styles: { fillColor: [226, 240, 217], halign: 'center', fontStyle: 'bold' as const, fontSize: 8 } }
+    { content: 'Celebration', styles: { fillColor: dayHeaderFill, halign: 'center', fontStyle: 'bold' as const, fontSize: headFont } },
+    { content: 'Time and Date', styles: { fillColor: dayHeaderFill, halign: 'center', fontStyle: 'bold' as const, fontSize: headFont } },
+    { content: 'Vestment', styles: { fillColor: dayHeaderFill, halign: 'center', fontStyle: 'bold' as const, fontSize: headFont } }
   ]
 
   const celebrationsBody: any[] = data.celebrations.map(c => [
     {
       content: c.celebration,
-      styles: { fillColor: [217, 225, 242], halign: 'center', valign: 'middle', fontStyle: 'bold' as const, fontSize: 7.5 }
+      styles: { fillColor: labelHeaderFill, halign: 'center', valign: 'middle', fontStyle: 'bold' as const, fontSize: bodyFont }
     },
     {
       content: c.timeAndDate,
-      styles: { fillColor: [255, 255, 255], halign: 'center', valign: 'middle', fontSize: 7.5, cellPadding: 2 }
+      styles: { fillColor: [255, 255, 255], halign: 'center', valign: 'middle', fontSize: bodyFont, cellPadding: style.sizes.cellPadding }
     },
     {
       content: c.vestment,
-      styles: { fillColor: [255, 255, 255], halign: 'center', valign: 'middle', fontSize: 7.5, cellPadding: 2 }
+      styles: { fillColor: [255, 255, 255], halign: 'center', valign: 'middle', fontSize: bodyFont, cellPadding: style.sizes.cellPadding }
     }
   ])
 
-  const celebColWidth = 42
+  const celebColWidth = 44
   const vestmentColWidth = 65
   const timeDateColWidth = contentWidth - celebColWidth - vestmentColWidth
 
@@ -332,9 +343,10 @@ export const generateSchedulePdfDoc = async (
     body: celebrationsBody,
     theme: 'grid',
     styles: {
-      lineColor: [0, 0, 0],
-      lineWidth: 0.25,
-      textColor: [0, 0, 0],
+      font: style.font,
+      lineColor: style.colors.border,
+      lineWidth: style.colors.lineWidth,
+      textColor: style.colors.textPrimary,
       overflow: 'linebreak'
     },
     columnStyles: {
@@ -346,12 +358,17 @@ export const generateSchedulePdfDoc = async (
 
   // 3. Draw Standard Uniform Footer
   const docCode = formatDocCodeWithDate('SAS')
-  drawStandardPdfFooter(doc, 1, docCode, {
-    leftMargin,
-    rightMargin,
-    bottomMargin: 6,
-    footerLineOffset: 9
-  })
+  const totalPages = (doc as any).internal.getNumberOfPages()
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i)
+    drawStandardPdfFooter(doc, i, docCode, {
+      leftMargin,
+      rightMargin,
+      bottomMargin: 6,
+      footerLineOffset: 9,
+      printStyle: style.settings
+    })
+  }
 
   return doc
 }
@@ -361,21 +378,31 @@ export const generateSchedulePdfDoc = async (
  */
 export const downloadSchedulePdfLongLandscape = async (
   data: ServiceScheduleExportData,
-  filename?: string
+  filename?: string,
+  printStyle?: Partial<PdfPrintSettings>
 ): Promise<void> => {
-  const doc = await generateSchedulePdfDoc(data)
+  const doc = await generateSchedulePdfDoc(data, printStyle)
   const docCode = formatDocCodeWithDate('SAS')
   const finalFilename = filename || `${docCode}.pdf`
   doc.save(finalFilename)
+}
+
+export const generateSchedulePdfBlob = async (
+  data: ServiceScheduleExportData,
+  printStyle?: Partial<PdfPrintSettings>
+): Promise<Blob> => {
+  const doc = await generateSchedulePdfDoc(data, printStyle)
+  return doc.output('blob')
 }
 
 /**
  * Directly prints the generated PDF.
  */
 export const printSchedulePdf = async (
-  data: ServiceScheduleExportData
+  data: ServiceScheduleExportData,
+  printStyle?: Partial<PdfPrintSettings>
 ): Promise<void> => {
-  const doc = await generateSchedulePdfDoc(data)
+  const doc = await generateSchedulePdfDoc(data, printStyle)
   doc.autoPrint()
   const blob = doc.output('blob')
   const blobUrl = URL.createObjectURL(blob)

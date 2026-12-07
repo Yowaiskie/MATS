@@ -1,4 +1,6 @@
 import type jsPDF from 'jspdf'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -11,7 +13,11 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 }
 
 /** Standard Events report header, matching the Contributions report. */
-export async function createEventPdfHeader(doc: jsPDF): Promise<() => void> {
+export async function createEventPdfHeader(
+  doc: jsPDF,
+  printStyle?: Partial<PdfPrintSettings>
+): Promise<() => void> {
+  const metrics = resolvePdfPrintMetrics(printStyle)
   const [logoParish, logoMinistry] = await Promise.all([
     loadImage('/parish-logo.png').catch(() => loadImage('/favicon/favicon.png')).catch(() => null),
     loadImage('/ministy_logo.jpg').catch(() => null)
@@ -26,16 +32,16 @@ export async function createEventPdfHeader(doc: jsPDF): Promise<() => void> {
     } else if (logoParish) {
       doc.addImage(logoParish, 'PNG', width - 28, 6.5, 16, 16)
     }
-    doc.setFont('times', 'bolditalic')
-    doc.setFontSize(16)
-    doc.setTextColor(15, 23, 42)
+    doc.setFont(metrics.font, 'bold')
+    doc.setFontSize(metrics.sizes.headerOrg)
+    doc.setTextColor(...metrics.colors.textPrimary)
     doc.text('Ministry of Altar Servers', 14, 14)
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(10)
-    doc.setTextColor(51, 65, 85)
-    doc.text('Sacred Heart of Jesus Parish - Mbs', 14, 19.5)
+    doc.setFont(metrics.font, 'normal')
+    doc.setFontSize(metrics.sizes.headerSub)
+    doc.setTextColor(...metrics.colors.textPrimary)
+    doc.text('Sacred Heart of Jesus Parish - MBS', 14, 19.5)
     doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', 14, 24)
-    doc.setDrawColor(30, 41, 59)
+    doc.setDrawColor(...metrics.colors.textPrimary)
     doc.setLineWidth(0.6)
     doc.line(14, 28, width - 14, 28)
   }

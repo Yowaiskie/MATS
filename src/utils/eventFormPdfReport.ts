@@ -29,6 +29,8 @@ const loadImage = (url: string): Promise<HTMLImageElement> => {
 }
 
 import type { SignatureConfig } from '@/types/signature'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
 import { renderPdfSignatures } from '@/utils/pdfSignatureHelper'
 import { formatDocCodeWithDate, applyStandardPdfFooters } from '@/utils/pdfFooterHelper'
 import { formatContactNumber } from '@/utils/contactNumberHelper'
@@ -42,23 +44,25 @@ export interface EventFormPdfOptions {
   orientation?: 'portrait' | 'landscape'
   membersMap?: Record<string, string>
   signatureConfig?: SignatureConfig
+  printStyle?: Partial<PdfPrintSettings>
 }
 
-export const downloadEventFormPdf = async (
+export const generateEventFormPdfDoc = async (
   form: EventForm,
   questions: EventFormQuestion[],
   responses: EventFormResponse[],
   options: EventFormPdfOptions
-): Promise<void> => {
+): Promise<jsPDF> => {
   const now = new Date()
   const dateStr = formatDate(now)
   const timeStr = formatTime(now)
   const orientation = options.orientation || 'landscape'
+  const style = resolvePdfPrintMetrics(options.printStyle)
 
   const doc = new jsPDF({
     orientation,
     unit: 'mm',
-    format: 'a4'
+    format: style.format
   })
 
   const pageWidth = doc.internal.pageSize.getWidth()
@@ -203,9 +207,9 @@ export const downloadEventFormPdf = async (
 
   // Determine dynamic comfortable font sizes based on column count
   const isDense = tableHeaders.length > 5
-  const headerFontSize = isDense ? 10 : 11.5
-  const bodyFontSize = isDense ? 9.5 : 10.5
-  const cellPadding = isDense ? 3 : 3.8
+  const headerFontSize = isDense ? style.sizes.denseTableHead : style.sizes.tableHead
+  const bodyFontSize = isDense ? style.sizes.denseTableBody : style.sizes.tableBody
+  const cellPadding = style.sizes.cellPadding
 
   const drawUniformHeader = () => {
     // 1. Draw Official Header (Dual Logos on Right Side: Parish & Ministry) on EVERY page
@@ -219,37 +223,37 @@ export const downloadEventFormPdf = async (
     }
 
     // Left Parish Text
-    doc.setFont('times', 'bolditalic')
-    doc.setFontSize(16)
-    doc.setTextColor(15, 23, 42)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.headerOrg)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text('Ministry of Altar Servers', 14, 14)
 
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(10)
-    doc.setTextColor(51, 65, 85)
-    doc.text('Sacred Heart of Jesus Parish - Mbs', 14, 19.5)
+    doc.setFont(style.font, 'normal')
+    doc.setFontSize(style.sizes.headerSub)
+    doc.setTextColor(...style.colors.textPrimary)
+    doc.text('Sacred Heart of Jesus Parish - MBS', 14, 19.5)
     doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', 14, 24)
 
     // Horizontal Header Divider Line
-    doc.setDrawColor(30, 41, 59)
+    doc.setDrawColor(...style.colors.textPrimary)
     doc.setLineWidth(0.6)
     doc.line(14, 28, pageWidth - 14, 28)
 
     // 2. Document Title (Centered & Bold Underline Style)
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(15)
-    doc.setTextColor(15, 23, 42)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.docTitle)
+    doc.setTextColor(...style.colors.textPrimary)
     const titleWidth = doc.getTextWidth(titleText)
-    const titleX = (pageWidth - titleWidth) / 2
+    const titleX = Math.max(14, (pageWidth - titleWidth) / 2)
     const titleY = 37
     doc.text(titleText, titleX, titleY)
     doc.setLineWidth(0.5)
-    doc.line(titleX, titleY + 1.2, titleX + titleWidth, titleY + 1.2)
+    doc.line(titleX, titleY + 1.2, Math.min(pageWidth - 14, titleX + titleWidth), titleY + 1.2)
 
     // Sub-header Metadata Row
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(9.5)
-    doc.setTextColor(71, 85, 105)
+    doc.setFont(style.font, 'normal')
+    doc.setFontSize(style.sizes.tableBody)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text(`Generated: ${dateStr} at ${timeStr}`, 14, 45)
     doc.text(`Total Records: ${filteredResponses.length}`, pageWidth - 14, 45, { align: 'right' })
 
@@ -262,9 +266,14 @@ export const downloadEventFormPdf = async (
     body: tableRows,
     theme: 'grid',
     showHead: 'everyPage',
+    styles: {
+      font: style.font,
+      lineColor: style.colors.border,
+      lineWidth: style.colors.lineWidth
+    },
     headStyles: {
-      fillColor: [30, 41, 59],
-      textColor: [255, 255, 255],
+      fillColor: style.colors.headFill,
+      textColor: style.colors.headText,
       fontSize: headerFontSize,
       fontStyle: 'bold',
       halign: 'left',
@@ -272,7 +281,7 @@ export const downloadEventFormPdf = async (
     },
     bodyStyles: {
       fontSize: bodyFontSize,
-      textColor: [15, 23, 42],
+      textColor: style.colors.textPrimary,
       cellPadding: cellPadding,
       fontStyle: 'normal'
     },
@@ -280,12 +289,12 @@ export const downloadEventFormPdf = async (
       0: { cellWidth: 12, halign: 'center', fontStyle: 'bold' } // '#' numbering column styling
     },
     alternateRowStyles: {
-      fillColor: [248, 250, 252]
+      fillColor: style.colors.altRowFill
     },
     margin: { left: 14, right: 14, top: 49, bottom: 16 }
   })
 
-  let currentY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 8 : 55
+  let currentY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + style.spacing.signatureTopMargin : 55
 
   // 6. Draw Dynamic Signatures
   if (options.signatureConfig?.enabled && options.signatureConfig.signatories.length > 0) {
@@ -293,7 +302,8 @@ export const downloadEventFormPdf = async (
       leftMargin: 14,
       rightMargin: 14,
       bottomMargin: 18,
-      topMarginOnNewPage: 49
+      topMarginOnNewPage: 49,
+      printStyle: style.settings
     })
   }
 
@@ -306,10 +316,29 @@ export const downloadEventFormPdf = async (
 
   // Apply uniform standard footer across all pages
   const docCode = formatDocCodeWithDate('EFRM', now)
-  applyStandardPdfFooters(doc, docCode, { leftMargin: 14, rightMargin: 14 })
+  applyStandardPdfFooters(doc, docCode, { leftMargin: 14, rightMargin: 14, printStyle: style.settings })
 
-  // Save PDF
+  return doc
+}
+
+export const downloadEventFormPdf = async (
+  form: EventForm,
+  questions: EventFormQuestion[],
+  responses: EventFormResponse[],
+  options: EventFormPdfOptions
+): Promise<void> => {
+  const doc = await generateEventFormPdfDoc(form, questions, responses, options)
   const safeTitle = form.title.toLowerCase().replace(/[^a-z0-9]/g, '_')
-  const filename = `${safeTitle}_report_${now.toISOString().split('T')[0]}.pdf`
+  const filename = `${safeTitle}_report_${new Date().toISOString().split('T')[0]}.pdf`
   doc.save(filename)
+}
+
+export const generateEventFormPdfBlob = async (
+  form: EventForm,
+  questions: EventFormQuestion[],
+  responses: EventFormResponse[],
+  options: EventFormPdfOptions
+): Promise<Blob> => {
+  const doc = await generateEventFormPdfDoc(form, questions, responses, options)
+  return doc.output('blob')
 }

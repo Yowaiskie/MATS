@@ -9,7 +9,11 @@ import { memberService } from '@/services/memberService'
 import { ConfirmModal } from '@/components/Dialog'
 import { Button, CustomSelect, ActionMenu } from '@/components'
 import { useToast } from '@/context/ToastContext'
-import { downloadEventFormPdf } from '@/utils/eventFormPdfReport'
+import { downloadEventFormPdf, generateEventFormPdfBlob } from '@/utils/eventFormPdfReport'
+import { PdfPrintStyleBar } from '@/components/pdf/PdfPrintStyleBar'
+import { PdfLivePreview } from '@/components/pdf/PdfLivePreview'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { getActivePdfPrintSettings } from '@/utils/pdfPrintStyle'
 import { EditFormResponseModal } from './EditFormResponseModal'
 import { DynamicSignatureConfig } from '@/components/signatures/DynamicSignatureConfig'
 import type { SignatureConfig } from '@/types/signature'
@@ -46,6 +50,8 @@ export const EventFormResponsesModal: React.FC<EventFormResponsesModalProps> = (
 
   // PDF Export Modal Options State
   const [exportPdfModalOpen, setExportPdfModalOpen] = useState(false)
+  const [pdfPrintStyle, setPdfPrintStyle] = useState<PdfPrintSettings>(() => getActivePdfPrintSettings())
+  const [showPdfPreview, setShowPdfPreview] = useState(false)
   const [pdfTitle, setPdfTitle] = useState('')
   const [pdfOrientation, setPdfOrientation] = useState<'landscape' | 'portrait'>('landscape')
   const [pdfSelectedQuestionIds, setPdfSelectedQuestionIds] = useState<string[]>([])
@@ -353,7 +359,8 @@ export const EventFormResponsesModal: React.FC<EventFormResponsesModalProps> = (
         filterValue: pdfFilterValue || undefined,
         orientation: pdfOrientation,
         membersMap,
-        signatureConfig: pdfSignatureConfig.enabled ? pdfSignatureConfig : undefined
+        signatureConfig: pdfSignatureConfig.enabled ? pdfSignatureConfig : undefined,
+        printStyle: pdfPrintStyle
       })
       setExportPdfModalOpen(false)
       toast.success('PDF Generated', 'Form responses report has been downloaded.')
@@ -1803,6 +1810,34 @@ export const EventFormResponsesModal: React.FC<EventFormResponsesModalProps> = (
                   })}
                 </div>
               </div>
+
+              {/* Uniform Print Style, Spacing Sliders & 1:1 Live Preview */}
+              <PdfPrintStyleBar
+                value={pdfPrintStyle}
+                onChange={setPdfPrintStyle}
+                onOpenPreview={() => setShowPdfPreview(prev => !prev)}
+                isPreviewOpen={showPdfPreview}
+              />
+
+              <PdfLivePreview
+                isOpen={showPdfPreview}
+                title="Form Responses Report — 1:1 Print Preview"
+                generateBlob={() =>
+                  generateEventFormPdfBlob(form, questions, responses, {
+                    documentTitle: pdfTitle || form.title.toUpperCase(),
+                    selectedQuestionIds: pdfSelectedQuestionIds,
+                    columnCustomLabels: pdfColumnLabels,
+                    filterQuestionId: pdfFilterQuestionId || undefined,
+                    filterValue: pdfFilterValue || undefined,
+                    orientation: pdfOrientation,
+                    membersMap,
+                    signatureConfig: pdfSignatureConfig.enabled ? pdfSignatureConfig : undefined,
+                    printStyle: pdfPrintStyle
+                  })
+                }
+                refreshKey={JSON.stringify({ pdfTitle, pdfSelectedQuestionIds, pdfColumnLabels, pdfFilterQuestionId, pdfFilterValue, pdfOrientation, pdfSignatureConfig, pdfPrintStyle })}
+                onClose={() => setShowPdfPreview(false)}
+              />
 
               {/* Dynamic Signatures Configuration */}
               <DynamicSignatureConfig

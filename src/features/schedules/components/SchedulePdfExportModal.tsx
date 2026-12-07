@@ -7,8 +7,13 @@ import { memberService } from '@/services/memberService'
 import { isSundayOrAnticipatedMass } from '@/utils/scheduleUtils'
 import { formatDocCodeWithDate } from '@/utils/pdfFooterHelper'
 import { Button } from '@/components'
+import { PdfPrintStyleBar } from '@/components/pdf/PdfPrintStyleBar'
+import { PdfLivePreview } from '@/components/pdf/PdfLivePreview'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { getActivePdfPrintSettings } from '@/utils/pdfPrintStyle'
 import {
   downloadSchedulePdfLongLandscape,
+  generateSchedulePdfBlob,
   printSchedulePdf,
   type SundayMassSlotExport,
   type WeekdayMassRowExport,
@@ -128,6 +133,11 @@ export const SchedulePdfExportModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [activeTab, setActiveTab] = useState<'preview' | 'edit'>('preview')
+  const [printStyle, setPrintStyle] = useState<PdfPrintSettings>(() => ({
+    ...getActivePdfPrintSettings(),
+    paperSize: 'folio'
+  }))
+  const [showPdfPreview, setShowPdfPreview] = useState(false)
   const [nameFormat, setNameFormat] = useState<'nickname' | 'short' | 'full'>('short')
 
   // Duration and Month Range State
@@ -367,7 +377,7 @@ export const SchedulePdfExportModal: React.FC<Props> = ({
         weekdayMasses,
         celebrations
       }
-      await downloadSchedulePdfLongLandscape(exportPayload)
+      await downloadSchedulePdfLongLandscape(exportPayload, undefined, printStyle)
     } catch (err) {
       console.error('Failed to download PDF:', err)
     } finally {
@@ -384,7 +394,7 @@ export const SchedulePdfExportModal: React.FC<Props> = ({
         weekdayMasses,
         celebrations
       }
-      await printSchedulePdf(exportPayload)
+      await printSchedulePdf(exportPayload, printStyle)
     } catch (err) {
       console.error('Failed to print PDF:', err)
     } finally {
@@ -620,6 +630,29 @@ export const SchedulePdfExportModal: React.FC<Props> = ({
                 </span>
                 <span className="text-slate-400">({monthYearTitle})</span>
               </div>
+            </div>
+          )}
+
+          {!loading && (
+            <div className="max-w-6xl mx-auto mb-4 space-y-3">
+              <PdfPrintStyleBar
+                value={printStyle}
+                onChange={setPrintStyle}
+                onOpenPreview={() => setShowPdfPreview(prev => !prev)}
+                isPreviewOpen={showPdfPreview}
+              />
+              <PdfLivePreview
+                isOpen={showPdfPreview}
+                title="Service Assignment Schedule — 1:1 Print Preview"
+                generateBlob={() =>
+                  generateSchedulePdfBlob(
+                    { monthYearTitle, sundayMasses, weekdayMasses, celebrations },
+                    printStyle
+                  )
+                }
+                refreshKey={JSON.stringify({ monthYearTitle, printStyle, sundayCount: sundayMasses.length, weekdayCount: weekdayMasses.length, celebCount: celebrations.length })}
+                onClose={() => setShowPdfPreview(false)}
+              />
             </div>
           )}
 

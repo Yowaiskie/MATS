@@ -29,29 +29,34 @@ const loadImage = (url: string): Promise<HTMLImageElement> => {
 }
 
 import type { SignatureConfig } from '@/types/signature'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
 import { renderPdfSignatures } from '@/utils/pdfSignatureHelper'
 import { formatDocCodeWithDate, applyStandardPdfFooters } from '@/utils/pdfFooterHelper'
 
 export interface FinancePdfOptions {
   documentTitle?: string
   signatureConfig?: SignatureConfig
+  printStyle?: Partial<PdfPrintSettings>
 }
 
-export const downloadFinanceReportPdf = async (
+export const generateFinanceReportPdfDoc = async (
   report: FinanceReportData,
   options?: FinancePdfOptions
-): Promise<void> => {
+): Promise<jsPDF> => {
   const now = new Date()
   const dateStr = formatDate(now)
   const timeStr = formatTime(now)
+  const style = resolvePdfPrintMetrics(options?.printStyle)
 
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
-    format: 'a4'
+    format: style.format
   })
 
   const pageWidth = doc.internal.pageSize.getWidth()
+  const contentWidth = pageWidth - 28
 
   // 1. Prepare Logos for Header
   let logoParish: HTMLImageElement | null = null
@@ -85,108 +90,81 @@ export const downloadFinanceReportPdf = async (
     }
 
     // Left Parish Text
-    doc.setFont('times', 'bolditalic')
-    doc.setFontSize(13.5)
-    doc.setTextColor(15, 23, 42)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.headerOrg)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text('Ministry of Altar Servers', 14, 10.5)
 
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(8.5)
-    doc.setTextColor(51, 65, 85)
-    doc.text('Sacred Heart of Jesus Parish - Mbs', 14, 15)
-    doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', 14, 19)
+    doc.setFont(style.font, 'normal')
+    doc.setFontSize(style.sizes.headerSub)
+    doc.setTextColor(...style.colors.textPrimary)
+    doc.text('Sacred Heart of Jesus Parish - MBS', 14, 15.2)
+    doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', 14, 19.5)
 
     // Horizontal Header Divider Line
-    doc.setDrawColor(30, 41, 59)
+    doc.setDrawColor(...style.colors.textPrimary)
     doc.setLineWidth(0.6)
-    doc.line(14, 22, pageWidth - 14, 22)
+    doc.line(14, 22.5, pageWidth - 14, 22.5)
   }
 
   // Document Title (Centered & Bold Underline Style)
   const titleText = (options?.documentTitle?.trim() || 'TREASURY FINANCIAL STATEMENT & REPORT').toUpperCase()
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(12.5)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.docTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   const titleWidth = doc.getTextWidth(titleText)
   const titleX = (pageWidth - titleWidth) / 2
-  const titleY = 28
+  const titleY = 29
   doc.text(titleText, titleX, titleY)
   doc.setLineWidth(0.5)
-  doc.setDrawColor(15, 23, 42)
+  doc.setDrawColor(...style.colors.textPrimary)
   doc.line(titleX, titleY + 1.2, titleX + titleWidth, titleY + 1.2)
 
   // Sub-header Metadata Row
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8.5)
-  doc.setTextColor(71, 85, 105)
-  doc.text(`Covered Period: ${report.startDate} to ${report.endDate}`, 14, 34)
-  doc.text(`Generated: ${dateStr} at ${timeStr}`, pageWidth - 14, 34, { align: 'right' })
+  doc.setFont(style.font, 'normal')
+  doc.setFontSize(style.sizes.tableBody)
+  doc.setTextColor(...style.colors.textPrimary)
+  doc.text(`Covered Period: ${report.startDate} to ${report.endDate}`, 14, 35.5)
+  doc.text(`Generated: ${dateStr} at ${timeStr}`, pageWidth - 14, 35.5, { align: 'right' })
 
   // Section: Executive Summary Boxes
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9.5)
-  doc.setTextColor(15, 23, 42)
-  doc.text('EXECUTIVE FINANCIAL SUMMARY', 14, 41)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.sectionTitle)
+  doc.setTextColor(...style.colors.textPrimary)
+  doc.text('EXECUTIVE FINANCIAL SUMMARY', 14, 42.5)
 
-  const startY = 44
-  const boxWidth = 42
-  const boxHeight = 15
-  const gap = 4.6
+  const startY = 45.5
+  const gap = 4
+  const boxWidth = (contentWidth - gap * 3) / 4
+  const boxHeight = 16.5
 
-  // 1. Opening Balance Box
-  doc.setDrawColor(226, 232, 240)
-  doc.setFillColor(248, 250, 252)
-  doc.roundedRect(14, startY, boxWidth, boxHeight, 2, 2, 'FD')
-  doc.setFontSize(7.5)
-  doc.setFont('helvetica', 'bold')
-  doc.setTextColor(100, 116, 139)
-  doc.text('OPENING BALANCE', 14 + boxWidth / 2, startY + 5, { align: 'center' })
-  doc.setFontSize(9)
-  doc.setTextColor(71, 85, 105)
-  doc.text(`P ${report.openingBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, 14 + boxWidth / 2, startY + 11, { align: 'center' })
-
-  // 2. Total Inflow (Income) Box
-  doc.setDrawColor(226, 232, 240)
-  doc.setFillColor(248, 250, 252)
-  doc.roundedRect(14 + boxWidth + gap, startY, boxWidth, boxHeight, 2, 2, 'FD')
-  doc.setFontSize(7.5)
-  doc.setFont('helvetica', 'bold')
-  doc.setTextColor(100, 116, 139)
-  doc.text('TOTAL INFLOW', 14 + boxWidth + gap + boxWidth / 2, startY + 5, { align: 'center' })
-  doc.setFontSize(9)
-  doc.setTextColor(22, 163, 74)
-  doc.text(`+P ${report.totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, 14 + boxWidth + gap + boxWidth / 2, startY + 11, { align: 'center' })
-
-  // 3. Total Outflow (Expenses) Box
-  doc.setDrawColor(226, 232, 240)
-  doc.setFillColor(248, 250, 252)
-  doc.roundedRect(14 + (boxWidth + gap) * 2, startY, boxWidth, boxHeight, 2, 2, 'FD')
-  doc.setFontSize(7.5)
-  doc.setFont('helvetica', 'bold')
-  doc.setTextColor(100, 116, 139)
-  doc.text('TOTAL OUTFLOW', 14 + (boxWidth + gap) * 2 + boxWidth / 2, startY + 5, { align: 'center' })
-  doc.setFontSize(9)
-  doc.setTextColor(220, 38, 38)
-  doc.text(`-P ${report.totalExpenses.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, 14 + (boxWidth + gap) * 2 + boxWidth / 2, startY + 11, { align: 'center' })
-
-  // 4. Closing / Net Balance Box
-  if (report.closingBalance >= 0) {
-    doc.setDrawColor(187, 247, 208)
-    doc.setFillColor(240, 253, 244)
-    doc.setTextColor(21, 128, 61)
-  } else {
-    doc.setDrawColor(254, 202, 202)
-    doc.setFillColor(254, 242, 242)
-    doc.setTextColor(185, 28, 28)
+  const drawSummaryBox = (index: number, label: string, value: string, valueColor: [number, number, number]) => {
+    const x = 14 + (boxWidth + gap) * index
+    doc.setDrawColor(...style.colors.summaryBorder)
+    doc.setLineWidth(style.colors.lineWidth)
+    doc.setFillColor(...style.colors.summaryFill)
+    doc.roundedRect(x, startY, boxWidth, boxHeight, 2, 2, 'FD')
+    doc.setFontSize(Math.max(8, style.sizes.tableBody - 1))
+    doc.setFont(style.font, 'bold')
+    doc.setTextColor(...style.colors.textPrimary)
+    doc.text(label, x + boxWidth / 2, startY + 5.5, { align: 'center' })
+    doc.setFontSize(style.sizes.tableHead)
+    doc.setFont(style.font, 'bold')
+    doc.setTextColor(...valueColor)
+    doc.text(value, x + boxWidth / 2, startY + 12.2, { align: 'center' })
   }
-  doc.roundedRect(14 + (boxWidth + gap) * 3, startY, boxWidth, boxHeight, 2, 2, 'FD')
-  doc.setFontSize(7.5)
-  doc.setFont('helvetica', 'bold')
-  doc.text('CLOSING BALANCE', 14 + (boxWidth + gap) * 3 + boxWidth / 2, startY + 5, { align: 'center' })
-  doc.setFontSize(9)
-  doc.text(`P ${report.closingBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, 14 + (boxWidth + gap) * 3 + boxWidth / 2, startY + 11, { align: 'center' })
 
-  let currentY = startY + boxHeight + 8
+  drawSummaryBox(0, 'OPENING BALANCE', `P ${report.openingBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, style.colors.textPrimary)
+  drawSummaryBox(1, 'TOTAL INFLOW', `+P ${report.totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, style.colors.positiveText)
+  drawSummaryBox(2, 'TOTAL OUTFLOW', `-P ${report.totalExpenses.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, style.colors.negativeText)
+  drawSummaryBox(
+    3,
+    'CLOSING BALANCE',
+    `P ${report.closingBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+    report.closingBalance >= 0 ? style.colors.positiveText : style.colors.negativeText
+  )
+
+  let currentY = startY + boxHeight + style.spacing.sectionSpacing
 
   // Section: Income Breakdown Table (Rendered only if entries exist)
   const incTableHead = [['#', 'CATEGORY / SOURCE', 'AMOUNT (P)']]
@@ -202,9 +180,9 @@ export const downloadFinanceReportPdf = async (
     })
 
   if (incTableBody.length > 0) {
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(10)
-    doc.setTextColor(15, 23, 42)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.sectionTitle)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text('1. INCOMES BY CATEGORY / SOURCE', 14, currentY)
     currentY += 3.5
 
@@ -213,32 +191,33 @@ export const downloadFinanceReportPdf = async (
       head: incTableHead,
       body: incTableBody,
       theme: 'grid',
+      styles: { font: style.font, lineColor: style.colors.border, lineWidth: style.colors.lineWidth },
       headStyles: {
-        fillColor: [30, 41, 59],
-        textColor: [255, 255, 255],
-        fontSize: 8.5,
+        fillColor: style.colors.headFill,
+        textColor: style.colors.headText,
+        fontSize: style.sizes.tableHead,
         fontStyle: 'bold',
-        cellPadding: 2.8
+        cellPadding: style.sizes.cellPadding
       },
       bodyStyles: {
-        fontSize: 8.5,
-        textColor: [15, 23, 42],
-        cellPadding: 2.5
+        fontSize: style.sizes.tableBody,
+        textColor: style.colors.textPrimary,
+        cellPadding: style.sizes.cellPadding
       },
       columnStyles: {
         0: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
-        1: { cellWidth: 125 },
-        2: { cellWidth: 45, halign: 'right', textColor: [22, 163, 74], fontStyle: 'bold' }
+        1: { cellWidth: 'auto' },
+        2: { cellWidth: 45, halign: 'right', textColor: style.colors.positiveText, fontStyle: 'bold' }
       },
       alternateRowStyles: {
-        fillColor: [248, 250, 252]
+        fillColor: style.colors.altRowFill
       },
       margin: { left: 14, right: 14 },
       didDrawPage: d => {
         currentY = d.cursor ? d.cursor.y : currentY
       }
     })
-    currentY = (doc as any).lastAutoTable.finalY + 9
+    currentY = (doc as any).lastAutoTable.finalY + style.spacing.sectionSpacing
   }
 
   // Section: Expense Breakdown Table (Rendered only if entries exist)
@@ -256,14 +235,14 @@ export const downloadFinanceReportPdf = async (
 
   if (expTableBody.length > 0) {
     // Check page height before expenses section
-    if (currentY > 225) {
+    if (currentY > doc.internal.pageSize.getHeight() - 65) {
       doc.addPage()
-      currentY = 49
+      currentY = 34
     }
 
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(10)
-    doc.setTextColor(15, 23, 42)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.sectionTitle)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text(incTableBody.length > 0 ? '2. EXPENSES BY CATEGORY' : '1. EXPENSES BY CATEGORY', 14, currentY)
     currentY += 3.5
 
@@ -272,44 +251,45 @@ export const downloadFinanceReportPdf = async (
       head: expTableHead,
       body: expTableBody,
       theme: 'grid',
+      styles: { font: style.font, lineColor: style.colors.border, lineWidth: style.colors.lineWidth },
       headStyles: {
-        fillColor: [30, 41, 59],
-        textColor: [255, 255, 255],
-        fontSize: 8.5,
+        fillColor: style.colors.headFill,
+        textColor: style.colors.headText,
+        fontSize: style.sizes.tableHead,
         fontStyle: 'bold',
-        cellPadding: 2.8
+        cellPadding: style.sizes.cellPadding
       },
       bodyStyles: {
-        fontSize: 8.5,
-        textColor: [15, 23, 42],
-        cellPadding: 2.5
+        fontSize: style.sizes.tableBody,
+        textColor: style.colors.textPrimary,
+        cellPadding: style.sizes.cellPadding
       },
       columnStyles: {
         0: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
-        1: { cellWidth: 125 },
-        2: { cellWidth: 45, halign: 'right', textColor: [220, 38, 38], fontStyle: 'bold' }
+        1: { cellWidth: 'auto' },
+        2: { cellWidth: 45, halign: 'right', textColor: style.colors.negativeText, fontStyle: 'bold' }
       },
       alternateRowStyles: {
-        fillColor: [248, 250, 252]
+        fillColor: style.colors.altRowFill
       },
       margin: { left: 14, right: 14 },
       didDrawPage: d => {
         currentY = d.cursor ? d.cursor.y : currentY
       }
     })
-    currentY = (doc as any).lastAutoTable.finalY + 9
+    currentY = (doc as any).lastAutoTable.finalY + style.spacing.sectionSpacing
   }
 
   // Section: Detailed Ledger Table
   if (report.ledgerEntries && report.ledgerEntries.length > 0) {
-    if (currentY > 215) {
+    if (currentY > doc.internal.pageSize.getHeight() - 75) {
       doc.addPage()
-      currentY = 49
+      currentY = 34
     }
 
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(10)
-    doc.setTextColor(15, 23, 42)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.sectionTitle)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text('3. DETAILED TRANSACTION LEDGER ENTRIES', 14, currentY)
     currentY += 3.5
 
@@ -330,42 +310,44 @@ export const downloadFinanceReportPdf = async (
       body: ledgerBody,
       theme: 'grid',
       showHead: 'everyPage',
+      styles: { font: style.font, lineColor: style.colors.border, lineWidth: style.colors.lineWidth },
       headStyles: {
-        fillColor: [30, 41, 59],
-        textColor: [255, 255, 255],
-        fontSize: 8,
+        fillColor: style.colors.headFill,
+        textColor: style.colors.headText,
+        fontSize: style.sizes.denseTableHead,
         fontStyle: 'bold',
-        cellPadding: 2.6
+        cellPadding: style.sizes.cellPadding
       },
       bodyStyles: {
-        fontSize: 7.5,
-        textColor: [15, 23, 42],
-        cellPadding: 2.4
+        fontSize: style.sizes.denseTableBody,
+        textColor: style.colors.textPrimary,
+        cellPadding: style.sizes.cellPadding
       },
       columnStyles: {
-        0: { cellWidth: 8, halign: 'center', fontStyle: 'bold' },
-        1: { cellWidth: 20 },
-        2: { cellWidth: 24, fontStyle: 'bold' },
-        3: { cellWidth: 64 },
-        4: { cellWidth: 22, halign: 'right', textColor: [22, 163, 74], fontStyle: 'bold' },
-        5: { cellWidth: 22, halign: 'right', textColor: [220, 38, 38], fontStyle: 'bold' },
-        6: { cellWidth: 22, halign: 'right', fontStyle: 'bold' }
+        0: { cellWidth: 9, halign: 'center', fontStyle: 'bold' },
+        1: { cellWidth: 21 },
+        2: { cellWidth: 24 },
+        3: { cellWidth: 'auto' },
+        4: { cellWidth: 23, halign: 'right', textColor: style.colors.positiveText, fontStyle: 'bold' },
+        5: { cellWidth: 23, halign: 'right', textColor: style.colors.negativeText, fontStyle: 'bold' },
+        6: { cellWidth: 24, halign: 'right', fontStyle: 'bold' }
       },
       alternateRowStyles: {
-        fillColor: [248, 250, 252]
+        fillColor: style.colors.altRowFill
       },
-      margin: { left: 14, right: 14, top: 49, bottom: 16 }
+      margin: { left: 14, right: 14, top: 30, bottom: 16 }
     })
-    currentY = (doc as any).lastAutoTable.finalY + 8
+    currentY = (doc as any).lastAutoTable.finalY + style.spacing.sectionSpacing
   }
 
   // Section: Dynamic Signatures
   if (options?.signatureConfig?.enabled && options.signatureConfig.signatories.length > 0) {
-    currentY = renderPdfSignatures(doc, options.signatureConfig.signatories, currentY, {
+    currentY = renderPdfSignatures(doc, options.signatureConfig.signatories, currentY + style.spacing.signatureTopMargin - style.spacing.sectionSpacing, {
       leftMargin: 14,
       rightMargin: 14,
       bottomMargin: 18,
-      topMarginOnNewPage: 49
+      topMarginOnNewPage: 34,
+      printStyle: style.settings
     })
   }
 
@@ -378,9 +360,24 @@ export const downloadFinanceReportPdf = async (
 
   // Apply uniform standard footer across all pages
   const docCode = formatDocCodeWithDate('FIN', report.endDate || now)
-  applyStandardPdfFooters(doc, docCode, { leftMargin: 14, rightMargin: 14 })
+  applyStandardPdfFooters(doc, docCode, { leftMargin: 14, rightMargin: 14, printStyle: style.settings })
 
-  // Save the PDF
+  return doc
+}
+
+export const downloadFinanceReportPdf = async (
+  report: FinanceReportData,
+  options?: FinancePdfOptions
+): Promise<void> => {
+  const doc = await generateFinanceReportPdfDoc(report, options)
   const filename = `MATS_Financial_Report_${report.startDate}_to_${report.endDate}.pdf`
   doc.save(filename)
+}
+
+export const generateFinanceReportPdfBlob = async (
+  report: FinanceReportData,
+  options?: FinancePdfOptions
+): Promise<Blob> => {
+  const doc = await generateFinanceReportPdfDoc(report, options)
+  return doc.output('blob')
 }

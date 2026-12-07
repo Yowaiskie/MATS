@@ -2,8 +2,12 @@ import React, { useMemo, useState } from 'react'
 import { Modal } from '@/components/Modal'
 import { AlertModal } from '@/components/Dialog'
 import type { EventIncome, EventExpense, EventFundTransfer } from '@/types/eventFinance'
-import { downloadEventFinanceReportPdf } from '@/utils/eventFinancePdfReport'
+import { downloadEventFinanceReportPdf, generateEventFinanceReportPdfBlob } from '@/utils/eventFinancePdfReport'
 import { DynamicSignatureConfig } from '@/components/signatures/DynamicSignatureConfig'
+import { PdfPrintStyleBar } from '@/components/pdf/PdfPrintStyleBar'
+import { PdfLivePreview } from '@/components/pdf/PdfLivePreview'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { getActivePdfPrintSettings } from '@/utils/pdfPrintStyle'
 import type { SignatureConfig } from '@/types/signature'
 import { DEFAULT_MINISTRY_NAME, DEFAULT_PARISH_NAME } from '@/types/signature'
 
@@ -26,6 +30,8 @@ export const EventFinanceReportModal: React.FC<Props> = ({
 }) => {
   const [isAlertOpen, setIsAlertOpen] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
+  const [printStyle, setPrintStyle] = useState<PdfPrintSettings>(() => getActivePdfPrintSettings())
+  const [showPreview, setShowPreview] = useState(false)
   const [signatureConfig, setSignatureConfig] = useState<SignatureConfig>({
     enabled: true,
     signatories: [
@@ -85,23 +91,25 @@ export const EventFinanceReportModal: React.FC<Props> = ({
     }
   }, [activeIncomes, activeExpenses, activeTransfers])
 
+  const reportPayload = {
+    eventName,
+    totalIncome,
+    totalExpense,
+    totalTransfer,
+    balance,
+    incomeByCategory,
+    expenseByCategory
+  }
+
+  const pdfOptions = {
+    signatureConfig: signatureConfig.enabled ? signatureConfig : undefined,
+    printStyle
+  }
+
   const handleDownloadPdf = async () => {
     setIsGenerating(true)
     try {
-      await downloadEventFinanceReportPdf(
-        {
-          eventName,
-          totalIncome,
-          totalExpense,
-          totalTransfer,
-          balance,
-          incomeByCategory,
-          expenseByCategory
-        },
-        {
-          signatureConfig: signatureConfig.enabled ? signatureConfig : undefined
-        }
-      )
+      await downloadEventFinanceReportPdf(reportPayload, pdfOptions)
     } catch (err) {
       console.error('Failed to generate PDF:', err)
       setIsAlertOpen(true)
@@ -123,9 +131,36 @@ export const EventFinanceReportModal: React.FC<Props> = ({
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
         }
-        maxWidth="2xl"
+        maxWidth="3xl"
+        footer={
+          <>
+            <button
+              onClick={onClose}
+              disabled={isGenerating}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              Close
+            </button>
+            <button
+              onClick={handleDownloadPdf}
+              disabled={isGenerating}
+              className="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-500/20 active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {isGenerating ? (
+                <span>Generating PDF...</span>
+              ) : (
+                <>
+                  <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  <span>Download PDF Report</span>
+                </>
+              )}
+            </button>
+          </>
+        }
       >
-        <div className="p-1 space-y-5 max-h-[75vh] overflow-y-auto pr-1 text-xs" id="finance-report">
+        <div className="space-y-5 text-xs" id="finance-report">
           
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-center">
             <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100 inline-block mb-1">
@@ -191,38 +226,28 @@ export const EventFinanceReportModal: React.FC<Props> = ({
             </div>
           )}
 
+          {/* Uniform Print Style, Spacing Sliders & 1:1 Live Preview */}
+          <PdfPrintStyleBar
+            value={printStyle}
+            onChange={setPrintStyle}
+            onOpenPreview={() => setShowPreview(prev => !prev)}
+            isPreviewOpen={showPreview}
+          />
+
+          <PdfLivePreview
+            isOpen={showPreview}
+            title="Event Financial Statement — 1:1 Print Preview"
+            generateBlob={() => generateEventFinanceReportPdfBlob(reportPayload, pdfOptions)}
+            refreshKey={JSON.stringify(pdfOptions)}
+            onClose={() => setShowPreview(false)}
+          />
+
           {/* Dynamic Signature Configuration */}
           <DynamicSignatureConfig
             value={signatureConfig}
             onChange={setSignatureConfig}
             defaultPresetName="General"
           />
-
-          <div className="pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 sticky bottom-0 bg-white print:hidden">
-            <button
-              onClick={onClose}
-              disabled={isGenerating}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
-            >
-              Close
-            </button>
-            <button
-              onClick={handleDownloadPdf}
-              disabled={isGenerating}
-              className="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-500/20 active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {isGenerating ? (
-                <span>Generating PDF...</span>
-              ) : (
-                <>
-                  <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                  <span>Download PDF Report</span>
-                </>
-              )}
-            </button>
-          </div>
 
         </div>
       </Modal>

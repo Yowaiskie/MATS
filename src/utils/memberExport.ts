@@ -262,6 +262,9 @@ export const exportMembersToCsv = (
   URL.revokeObjectURL(url)
 }
 
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
+
 export type PaperSize = 'long' | 'a4' | 'letter'
 
 export interface MemberPdfExportOptions {
@@ -270,35 +273,33 @@ export interface MemberPdfExportOptions {
   signatureConfig?: SignatureConfig
   filenamePrefix?: string
   paperSize?: PaperSize
+  printStyle?: Partial<PdfPrintSettings>
 }
 
 /**
  * Generates an official, branded PDF Member Report with parish header, title,
  * dynamic columns, separate Squires table, and optional dynamic signatures.
  */
-export const exportMembersToPdf = async (
+export const generateMembersPdfDoc = async (
   members: Member[],
   columns: MemberExportColumn[],
   options?: MemberPdfExportOptions
-): Promise<void> => {
+): Promise<jsPDF> => {
   const now = new Date()
 
   // Use landscape if more than 5 columns or if wide columns are selected
   const isLandscape = columns.length > 5
-  const paperSize: PaperSize = options?.paperSize || 'long'
-
-  // Map paper size: 'long' = Long Bond Paper (8.5 x 13 in / Folio), 'a4' = A4, 'letter' = Short / Letter
-  let docFormat: string | [number, number] = [215.9, 330.2]
-  if (paperSize === 'a4') {
-    docFormat = 'a4'
-  } else if (paperSize === 'letter') {
-    docFormat = 'letter'
-  }
+  const mappedPaper = options?.paperSize
+    ? (options.paperSize === 'long' ? 'folio' : options.paperSize)
+    : undefined
+  const style = resolvePdfPrintMetrics(
+    mappedPaper ? { ...options?.printStyle, paperSize: mappedPaper } : options?.printStyle
+  )
 
   const doc = new jsPDF({
     orientation: isLandscape ? 'landscape' : 'portrait',
     unit: 'mm',
-    format: docFormat,
+    format: style.format,
   })
 
   const pageWidth = doc.internal.pageSize.getWidth()
@@ -339,19 +340,19 @@ export const exportMembersToPdf = async (
     }
 
     // Parish Text on Left
-    doc.setFont('times', 'bolditalic')
-    doc.setFontSize(15)
-    doc.setTextColor(15, 23, 42)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.headerOrg)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text('Ministry of Altar Servers', leftMargin, 14)
 
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(9.5)
-    doc.setTextColor(51, 65, 85)
-    doc.text('Sacred Heart of Jesus Parish - Mbs', leftMargin, 19.5)
+    doc.setFont(style.font, 'normal')
+    doc.setFontSize(style.sizes.headerSub)
+    doc.setTextColor(...style.colors.textPrimary)
+    doc.text('Sacred Heart of Jesus Parish - MBS', leftMargin, 19.5)
     doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', leftMargin, 24)
 
     // Divider Line
-    doc.setDrawColor(30, 41, 59)
+    doc.setDrawColor(...style.colors.textPrimary)
     doc.setLineWidth(0.6)
     doc.line(leftMargin, 28, pageWidth - rightMargin, 28)
   }
@@ -359,16 +360,16 @@ export const exportMembersToPdf = async (
   // 3. Document Title
   const defaultTitle = 'MEMBER MASTERLIST REPORT'
   const titleText = (options?.documentTitle?.trim() || defaultTitle).toUpperCase()
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(13.5)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.docTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   const titleWidth = doc.getTextWidth(titleText)
-  const titleX = (pageWidth - titleWidth) / 2
+  const titleX = Math.max(leftMargin, (pageWidth - titleWidth) / 2)
   const titleY = 35.5
   doc.text(titleText, titleX, titleY)
   doc.setLineWidth(0.5)
-  doc.setDrawColor(15, 23, 42)
-  doc.line(titleX, titleY + 1.2, titleX + titleWidth, titleY + 1.2)
+  doc.setDrawColor(...style.colors.textPrimary)
+  doc.line(titleX, titleY + 1.2, Math.min(pageWidth - rightMargin, titleX + titleWidth), titleY + 1.2)
 
   // 4. Split Official Members and Squires
   const officialMembers = members.filter(m => !isSquire(m))
@@ -405,13 +406,12 @@ export const exportMembersToPdf = async (
     }
   })
 
-  const isCompact = columns.length <= 6
-  const isDense = columns.length >= 9
+  const isDense = columns.length >= 8
 
-  const tableHeadFontSize = isCompact ? 8.5 : isDense ? 7 : 8
-  const tableHeadPadding = isCompact ? 2.5 : isDense ? 1.8 : 2.2
-  const tableBodyFontSize = isCompact ? 8 : isDense ? 6.8 : 7.5
-  const tableBodyPadding = isCompact ? 2.3 : isDense ? 1.6 : 2.0
+  const tableHeadFontSize = isDense ? style.sizes.denseTableHead : style.sizes.tableHead
+  const tableHeadPadding = style.sizes.cellPadding
+  const tableBodyFontSize = isDense ? style.sizes.denseTableBody : style.sizes.tableBody
+  const tableBodyPadding = style.sizes.cellPadding
 
   let currentY = 41
 
@@ -427,9 +427,14 @@ export const exportMembersToPdf = async (
       body: officialBody,
       theme: 'grid',
       showHead: 'everyPage',
+      styles: {
+        font: style.font,
+        lineColor: style.colors.border,
+        lineWidth: style.colors.lineWidth
+      },
       headStyles: {
-        fillColor: [30, 41, 59],
-        textColor: [255, 255, 255],
+        fillColor: style.colors.headFill,
+        textColor: style.colors.headText,
         fontSize: tableHeadFontSize,
         fontStyle: 'bold',
         halign: 'left',
@@ -437,17 +442,17 @@ export const exportMembersToPdf = async (
       },
       bodyStyles: {
         fontSize: tableBodyFontSize,
-        textColor: [15, 23, 42],
+        textColor: style.colors.textPrimary,
         cellPadding: tableBodyPadding,
       },
       alternateRowStyles: {
-        fillColor: [248, 250, 252],
+        fillColor: style.colors.altRowFill,
       },
       columnStyles: colStyles,
-      margin: { left: leftMargin, right: rightMargin, top: 41, bottom: 16 }
+      margin: { left: leftMargin, right: rightMargin, top: 34, bottom: 16 }
     })
 
-    currentY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 8 : 41
+    currentY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + style.spacing.sectionSpacing : 41
   }
 
   // 6. Render Squires Table (Separate Table Below)
@@ -455,12 +460,12 @@ export const exportMembersToPdf = async (
     // If not enough room on the current page for heading + table header + a few rows, create a new page
     if (currentY > pageHeight - 38) {
       doc.addPage()
-      currentY = 41
+      currentY = 34
     }
 
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(10)
-    doc.setTextColor(30, 41, 59)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.sectionTitle)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text('SQUIRES', leftMargin, currentY)
     currentY += 3.5
 
@@ -474,9 +479,14 @@ export const exportMembersToPdf = async (
       body: squireBody,
       theme: 'grid',
       showHead: 'everyPage',
+      styles: {
+        font: style.font,
+        lineColor: style.colors.border,
+        lineWidth: style.colors.lineWidth
+      },
       headStyles: {
-        fillColor: [51, 65, 85], // Slate 700 tone for Squires section header
-        textColor: [255, 255, 255],
+        fillColor: style.colors.headFill,
+        textColor: style.colors.headText,
         fontSize: tableHeadFontSize,
         fontStyle: 'bold',
         halign: 'left',
@@ -484,26 +494,27 @@ export const exportMembersToPdf = async (
       },
       bodyStyles: {
         fontSize: tableBodyFontSize,
-        textColor: [15, 23, 42],
+        textColor: style.colors.textPrimary,
         cellPadding: tableBodyPadding,
       },
       alternateRowStyles: {
-        fillColor: [248, 250, 252],
+        fillColor: style.colors.altRowFill,
       },
       columnStyles: colStyles,
-      margin: { left: leftMargin, right: rightMargin, top: 41, bottom: 16 }
+      margin: { left: leftMargin, right: rightMargin, top: 34, bottom: 16 }
     })
 
-    currentY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 8 : 41
+    currentY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + style.spacing.sectionSpacing : 41
   }
 
   // 7. Dynamic signatures if enabled
   if (options?.signatureConfig?.enabled && options.signatureConfig.signatories.length > 0) {
-    currentY = renderPdfSignatures(doc, options.signatureConfig.signatories, currentY, {
+    currentY = renderPdfSignatures(doc, options.signatureConfig.signatories, currentY + style.spacing.signatureTopMargin - style.spacing.sectionSpacing, {
       leftMargin,
       rightMargin,
       bottomMargin: 18,
-      topMarginOnNewPage: 41
+      topMarginOnNewPage: 34,
+      printStyle: style.settings
     })
   }
 
@@ -516,9 +527,27 @@ export const exportMembersToPdf = async (
 
   // Apply uniform standard footer across all pages with OML document code
   const docCode = formatDocCodeWithDate('OML', now)
-  applyStandardPdfFooters(doc, docCode, { leftMargin, rightMargin })
+  applyStandardPdfFooters(doc, docCode, { leftMargin, rightMargin, printStyle: style.settings })
 
+  return doc
+}
+
+export const exportMembersToPdf = async (
+  members: Member[],
+  columns: MemberExportColumn[],
+  options?: MemberPdfExportOptions
+): Promise<void> => {
+  const doc = await generateMembersPdfDoc(members, columns, options)
   const prefix = options?.filenamePrefix || 'MATS_Members_Report'
-  const filename = `${prefix}_${now.toISOString().split('T')[0]}.pdf`
+  const filename = `${prefix}_${new Date().toISOString().split('T')[0]}.pdf`
   doc.save(filename)
+}
+
+export const generateMembersPdfBlob = async (
+  members: Member[],
+  columns: MemberExportColumn[],
+  options?: MemberPdfExportOptions
+): Promise<Blob> => {
+  const doc = await generateMembersPdfDoc(members, columns, options)
+  return doc.output('blob')
 }

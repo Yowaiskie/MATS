@@ -2,9 +2,13 @@ import { FormInput } from '@/components/FormInput'
 import React, { useState, useEffect } from 'react'
 import { Modal } from '@/components/Modal'
 import { DynamicSignatureConfig } from '@/components/signatures/DynamicSignatureConfig'
+import { PdfPrintStyleBar } from '@/components/pdf/PdfPrintStyleBar'
+import { PdfLivePreview } from '@/components/pdf/PdfLivePreview'
 import type { SignatureConfig, SignatoryItem } from '@/types/signature'
 import type { FinanceFundRequest } from '@/types/finance'
-import { downloadFundRequisitionPdf } from '@/utils/fundRequisitionPdf'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { getActivePdfPrintSettings } from '@/utils/pdfPrintStyle'
+import { downloadFundRequisitionPdf, generateFundRequisitionPdfBlob } from '@/utils/fundRequisitionPdf'
 
 function toLocalYYYYMMDD(date: Date): string {
   const yyyy = date.getFullYear()
@@ -59,6 +63,8 @@ export const FundRequisitionExportModal: React.FC<FundRequisitionExportModalProp
     enabled: true,
     signatories: []
   })
+  const [printStyle, setPrintStyle] = useState<PdfPrintSettings>(() => getActivePdfPrintSettings())
+  const [showPreview, setShowPreview] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -95,6 +101,8 @@ export const FundRequisitionExportModal: React.FC<FundRequisitionExportModalProp
         enabled: true,
         signatories: defaultSignatories
       })
+      setPrintStyle(getActivePdfPrintSettings())
+      setShowPreview(false)
     }
   }, [request])
 
@@ -114,20 +122,23 @@ export const FundRequisitionExportModal: React.FC<FundRequisitionExportModalProp
 
   const totalAmount = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
 
+  const pdfOptions = {
+    documentDate: docDate,
+    fromMinistry: fromMinistry.trim() || 'The MINISTRY OF ALTAR SERVERS',
+    purpose: purpose.trim(),
+    participants: participants.trim(),
+    dateNeeded: dateNeeded.trim(),
+    venue: venue.trim(),
+    assembly: assembly.trim(),
+    signatureConfig,
+    printStyle
+  }
+
   const handleDownload = async () => {
     setIsGenerating(true)
     setErrorMsg(null)
     try {
-      await downloadFundRequisitionPdf(request, {
-        documentDate: docDate,
-        fromMinistry: fromMinistry.trim() || 'The MINISTRY OF ALTAR SERVERS',
-        purpose: purpose.trim(),
-        participants: participants.trim(),
-        dateNeeded: dateNeeded.trim(),
-        venue: venue.trim(),
-        assembly: assembly.trim(),
-        signatureConfig
-      })
+      await downloadFundRequisitionPdf(request, pdfOptions)
       onClose()
     } catch (err: any) {
       console.error('Failed to generate Fund Requisition PDF:', err)
@@ -329,6 +340,22 @@ export const FundRequisitionExportModal: React.FC<FundRequisitionExportModalProp
             </table>
           </div>
         </div>
+
+        {/* Uniform Print Style, Spacing Sliders & 1:1 Live Preview */}
+        <PdfPrintStyleBar
+          value={printStyle}
+          onChange={setPrintStyle}
+          onOpenPreview={() => setShowPreview(prev => !prev)}
+          isPreviewOpen={showPreview}
+        />
+
+        <PdfLivePreview
+          isOpen={showPreview}
+          title="Fund Requisition Voucher — 1:1 Print Preview"
+          generateBlob={() => generateFundRequisitionPdfBlob(request, pdfOptions)}
+          refreshKey={JSON.stringify(pdfOptions)}
+          onClose={() => setShowPreview(false)}
+        />
 
         {/* Dynamic Signatures Config */}
         <DynamicSignatureConfig

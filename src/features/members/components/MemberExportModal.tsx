@@ -2,15 +2,20 @@ import React, { useState, useMemo } from 'react'
 import { Modal } from '@/components/Modal'
 import { CustomSelect, Button } from '@/components'
 import { DynamicSignatureConfig } from '@/components/signatures/DynamicSignatureConfig'
+import { PdfPrintStyleBar } from '@/components/pdf/PdfPrintStyleBar'
+import { PdfLivePreview } from '@/components/pdf/PdfLivePreview'
 import type { SignatureConfig } from '@/types/signature'
 import { DEFAULT_MINISTRY_NAME, DEFAULT_PARISH_NAME } from '@/types/signature'
 import type { Member } from '@/types/member'
 import { ORDER_GROUPS, MEMBER_RANKS, getMemberOrders } from '@/types/member'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { getActivePdfPrintSettings } from '@/utils/pdfPrintStyle'
 import {
   ALL_MEMBER_COLUMNS,
   getColumnsForPreset,
   exportMembersToCsv,
   exportMembersToPdf,
+  generateMembersPdfBlob,
   type ExportPreset,
   type PaperSize
 } from '@/utils/memberExport'
@@ -52,6 +57,8 @@ export const MemberExportModal: React.FC<MemberExportModalProps> = ({
 
   // PDF settings
   const [paperSize, setPaperSize] = useState<PaperSize>('long')
+  const [printStyle, setPrintStyle] = useState<PdfPrintSettings>(() => getActivePdfPrintSettings())
+  const [showPreview, setShowPreview] = useState(false)
   const [documentTitle, setDocumentTitle] = useState('Ministry of Altar Servers')
   const [signatureConfig, setSignatureConfig] = useState<SignatureConfig>({
     enabled: true,
@@ -154,7 +161,8 @@ export const MemberExportModal: React.FC<MemberExportModalProps> = ({
           scopeLabel,
           signatureConfig: signatureConfig.enabled ? signatureConfig : undefined,
           filenamePrefix,
-          paperSize
+          paperSize,
+          printStyle
         })
         onClose()
       }
@@ -180,9 +188,44 @@ export const MemberExportModal: React.FC<MemberExportModalProps> = ({
           <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
         </svg>
       }
-      maxWidth="2xl"
+      maxWidth="3xl"
+      footer={
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 w-full">
+          <div className="text-[11px] font-bold text-slate-500">
+            Ready to export <span className="text-slate-900 font-black">{exportMembers.length}</span> records ({format.toUpperCase()})
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row items-center gap-2 w-full sm:w-auto [&>button]:w-full [&>button]:sm:w-auto">
+            <Button
+              type="button"
+              variant="secondary"
+              size="default"
+              onClick={onClose}
+              disabled={isExporting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant={format === 'pdf' ? 'danger' : 'success'}
+              size="default"
+              onClick={handleDownload}
+              disabled={isExporting || exportMembers.length === 0}
+              loading={isExporting}
+              loadingText={`Generating ${format.toUpperCase()}...`}
+              icon={
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+              }
+            >
+              Download {format.toUpperCase()}
+            </Button>
+          </div>
+        </div>
+      }
     >
-      <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1 text-xs">
+      <div className="space-y-5 text-xs">
         {errorMsg && (
           <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 font-bold text-xs">
             {errorMsg}
@@ -455,6 +498,29 @@ export const MemberExportModal: React.FC<MemberExportModalProps> = ({
               />
             </div>
 
+            <PdfPrintStyleBar
+              value={printStyle}
+              onChange={setPrintStyle}
+              onOpenPreview={() => setShowPreview(prev => !prev)}
+              isPreviewOpen={showPreview}
+              hidePaperSize
+            />
+
+            <PdfLivePreview
+              isOpen={showPreview}
+              title="Members Masterlist — 1:1 Print Preview"
+              generateBlob={() =>
+                generateMembersPdfBlob(exportMembers, activeColumns, {
+                  documentTitle: documentTitle.trim() || 'Ministry of Altar Servers',
+                  signatureConfig: signatureConfig.enabled ? signatureConfig : undefined,
+                  paperSize,
+                  printStyle
+                })
+              }
+              refreshKey={JSON.stringify({ documentTitle, paperSize, printStyle, signatureConfig, preset, customColumns, count: exportMembers.length })}
+              onClose={() => setShowPreview(false)}
+            />
+
             <DynamicSignatureConfig
               value={signatureConfig}
               onChange={setSignatureConfig}
@@ -462,41 +528,6 @@ export const MemberExportModal: React.FC<MemberExportModalProps> = ({
             />
           </div>
         )}
-
-        {/* Footer Actions */}
-        <div className="pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 sticky bottom-0 bg-white">
-          <div className="text-[11px] font-bold text-slate-500">
-            Ready to export <span className="text-slate-900 font-black">{exportMembers.length}</span> records ({format.toUpperCase()})
-          </div>
-
-          <div className="flex flex-col-reverse sm:flex-row items-center gap-2 w-full sm:w-auto [&>button]:w-full [&>button]:sm:w-auto">
-            <Button
-              type="button"
-              variant="secondary"
-              size="default"
-              onClick={onClose}
-              disabled={isExporting}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant={format === 'pdf' ? 'danger' : 'success'}
-              size="default"
-              onClick={handleDownload}
-              disabled={isExporting || exportMembers.length === 0}
-              loading={isExporting}
-              loadingText={`Generating ${format.toUpperCase()}...`}
-              icon={
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-              }
-            >
-              Download {format.toUpperCase()}
-            </Button>
-          </div>
-        </div>
       </div>
     </Modal>
   )

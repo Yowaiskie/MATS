@@ -20,6 +20,7 @@ import { ExcusePolicySettingsCard } from '../components/ExcusePolicySettingsCard
 import { OrderRotationSettingsCard } from '../components/OrderRotationSettingsCard'
 import { MaintenanceSettingsCard } from '../components/MaintenanceSettingsCard'
 import { SignatureSettingsCard } from '../components/SignatureSettingsCard'
+import { PdfPrintSettingsCard } from '../components/PdfPrintSettingsCard'
 import { PaxTecumSettingsCard } from '../components/PaxTecumSettingsCard'
 import { AppearanceSettingsCard } from '../components/AppearanceSettingsCard'
 
@@ -79,7 +80,7 @@ const mockUntakenSchedules: Schedule[] = [
   }
 ]
 
-type TabId = 'policy' | 'excuse_policy' | 'order_rotation' | 'template' | 'reminder_template' | 'signatures' | 'pax_tecum' | 'maintenance'
+type TabId = 'policy' | 'excuse_policy' | 'order_rotation' | 'template' | 'reminder_template' | 'signatures' | 'pdf_print' | 'pax_tecum' | 'maintenance'
 
 const ShieldIcon: React.FC<{ className?: string }> = ({ className }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -133,7 +134,13 @@ const CopyIcon: React.FC<{ className?: string }> = ({ className }) => (
   </svg>
 )
 
-const VALID_TABS: TabId[] = ['policy', 'excuse_policy', 'order_rotation', 'template', 'reminder_template', 'signatures', 'pax_tecum', 'maintenance']
+const PrinterIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+  </svg>
+)
+
+const VALID_TABS: TabId[] = ['policy', 'excuse_policy', 'order_rotation', 'template', 'reminder_template', 'signatures', 'pdf_print', 'pax_tecum', 'maintenance']
 
 const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
   { id: 'policy', label: 'Attendance Policy', icon: <ShieldIcon className="w-4 h-4" /> },
@@ -142,6 +149,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
   { id: 'template', label: 'Report Template', icon: <FileTextIcon className="w-4 h-4" /> },
   { id: 'reminder_template', label: 'Reminder Template', icon: <BellIcon className="w-4 h-4" /> },
   { id: 'signatures', label: 'Signature Presets', icon: <SignatureIcon className="w-4 h-4" /> },
+  { id: 'pdf_print', label: 'PDF Print Style', icon: <PrinterIcon className="w-4 h-4" /> },
   { id: 'pax_tecum', label: 'Pax Tecum Landing', icon: <FileTextIcon className="w-4 h-4" /> },
   { id: 'maintenance', label: 'Maintenance Mode', icon: <WrenchIcon className="w-4 h-4" /> }
 ]
@@ -339,6 +347,10 @@ export const SettingsPage: React.FC = () => {
               onNotifySuccess={(msg) => toast.success(msg)}
               onNotifyError={(msg) => toast.error(msg)}
             />
+          )}
+
+          {activeTab === 'pdf_print' && (
+            <PdfPrintSettingsCard />
           )}
 
           {activeTab === 'pax_tecum' && (

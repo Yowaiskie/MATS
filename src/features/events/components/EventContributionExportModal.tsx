@@ -1,10 +1,14 @@
 import React, { useState } from 'react'
 import { Modal, Button, useToast } from '@/components'
 import { DynamicSignatureConfig } from '@/components/signatures/DynamicSignatureConfig'
+import { PdfPrintStyleBar } from '@/components/pdf/PdfPrintStyleBar'
+import { PdfLivePreview } from '@/components/pdf/PdfLivePreview'
 import type { SignatureConfig } from '@/types/signature'
 import { DEFAULT_MINISTRY_NAME, DEFAULT_PARISH_NAME } from '@/types/signature'
 import type { EventContribution } from '@/types/eventContribution'
-import { downloadEventContributionReportPdf } from '@/utils/eventContributionPdfReport'
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { getActivePdfPrintSettings } from '@/utils/pdfPrintStyle'
+import { downloadEventContributionReportPdf, generateEventContributionReportPdfBlob } from '@/utils/eventContributionPdfReport'
 
 interface EventContributionExportModalProps {
   isOpen: boolean
@@ -44,26 +48,30 @@ export const EventContributionExportModal: React.FC<EventContributionExportModal
       }
     ]
   })
+  const [printStyle, setPrintStyle] = useState<PdfPrintSettings>(() => getActivePdfPrintSettings())
+  const [showPreview, setShowPreview] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   if (!isOpen) return null
 
+  const reportPayload = {
+    eventName,
+    contributions,
+    filterDescription
+  }
+
+  const pdfOptions = {
+    documentTitle: documentTitle.trim() || `EVENT CONTRIBUTIONS REPORT: ${eventName.toUpperCase()}`,
+    signatureConfig: signatureConfig.enabled ? signatureConfig : undefined,
+    printStyle
+  }
+
   const handleDownload = async () => {
     setIsGenerating(true)
     setErrorMsg(null)
     try {
-      await downloadEventContributionReportPdf(
-        {
-          eventName,
-          contributions,
-          filterDescription
-        },
-        {
-          documentTitle: documentTitle.trim() || `EVENT CONTRIBUTIONS REPORT: ${eventName.toUpperCase()}`,
-          signatureConfig: signatureConfig.enabled ? signatureConfig : undefined
-        }
-      )
+      await downloadEventContributionReportPdf(reportPayload, pdfOptions)
       toast.success('PDF Export Ready', 'Event contribution report has been compiled and downloaded.')
       onClose()
     } catch (err: any) {
@@ -89,9 +97,34 @@ export const EventContributionExportModal: React.FC<EventContributionExportModal
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
         </svg>
       }
-      maxWidth="2xl"
+      maxWidth="3xl"
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            size="dense"
+            className="w-full sm:w-auto"
+            onClick={onClose}
+            disabled={isGenerating}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="dense"
+            className="w-full sm:w-auto"
+            onClick={handleDownload}
+            loading={isGenerating}
+            disabled={isGenerating || contributions.length === 0}
+          >
+            Generate & Download PDF
+          </Button>
+        </>
+      }
     >
-      <div className="space-y-5 max-h-[75vh] overflow-y-auto pr-1 text-xs">
+      <div className="space-y-5 text-xs">
         {errorMsg && (
           <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 font-bold text-xs">
             {errorMsg}
@@ -131,37 +164,28 @@ export const EventContributionExportModal: React.FC<EventContributionExportModal
           </div>
         </div>
 
+        {/* Uniform Print Style, Spacing Sliders & 1:1 Live Preview */}
+        <PdfPrintStyleBar
+          value={printStyle}
+          onChange={setPrintStyle}
+          onOpenPreview={() => setShowPreview(prev => !prev)}
+          isPreviewOpen={showPreview}
+        />
+
+        <PdfLivePreview
+          isOpen={showPreview}
+          title="Event Contributions Report — 1:1 Print Preview"
+          generateBlob={() => generateEventContributionReportPdfBlob(reportPayload, pdfOptions)}
+          refreshKey={JSON.stringify(pdfOptions)}
+          onClose={() => setShowPreview(false)}
+        />
+
         {/* Dynamic Signature Configuration */}
         <DynamicSignatureConfig
           value={signatureConfig}
           onChange={setSignatureConfig}
           defaultPresetName="General"
         />
-
-        {/* Action Buttons */}
-        <div className="pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 sticky bottom-0 bg-white">
-          <Button
-            type="button"
-            variant="outline"
-            size="dense"
-            className="w-full sm:w-auto"
-            onClick={onClose}
-            disabled={isGenerating}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            size="dense"
-            className="w-full sm:w-auto"
-            onClick={handleDownload}
-            loading={isGenerating}
-            disabled={isGenerating || contributions.length === 0}
-          >
-            Generate & Download PDF
-          </Button>
-        </div>
       </div>
     </Modal>
   )

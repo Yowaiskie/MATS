@@ -42,6 +42,7 @@ export interface MemberPdfOptions {
   reportType?: 'standard' | 'pastoral_evaluation'
   evaluationsMap?: Record<string, string>
   selectedRanks?: string[]
+  printStyle?: Partial<PdfPrintSettings>
 }
 
 /**
@@ -49,6 +50,8 @@ export interface MemberPdfOptions {
  * Includes official parish title, ministry logo, custom document title with underline,
  * metadata row, attendance metrics, status badges, and dynamic signatures.
  */
+import type { PdfPrintSettings } from '@/types/pdfPrintStyle'
+import { resolvePdfPrintMetrics } from '@/utils/pdfPrintStyle'
 import {
   buildMemberReportTableData,
   type MemberReportTableData
@@ -56,10 +59,10 @@ import {
 
 export { buildMemberReportTableData, type MemberReportTableData }
 
-export const downloadMembersReportPdf = async (
+export const generateMembersReportPdfDoc = async (
   rows: MemberReportRow[],
   options?: MemberPdfOptions | { start?: string; end?: string }
-): Promise<void> => {
+): Promise<{ doc: jsPDF; isPastoral: boolean }> => {
   const now = new Date()
   const dateStr = formatDate(now)
   const timeStr = formatTime(now)
@@ -70,24 +73,24 @@ export const downloadMembersReportPdf = async (
     'documentTitle' in options ||
     'paperSize' in options ||
     'reportType' in options ||
-    'evaluationsMap' in options
+    'evaluationsMap' in options ||
+    'printStyle' in options
   )
     ? (options as MemberPdfOptions)
     : { dateRange: options as { start?: string; end?: string } }
 
   const isPastoral = opts.reportType === 'pastoral_evaluation'
-  const paperSize: PaperSize = opts.paperSize || 'long'
-  let docFormat: string | [number, number] = [215.9, 330.2]
-  if (paperSize === 'a4') {
-    docFormat = 'a4'
-  } else if (paperSize === 'letter') {
-    docFormat = 'letter'
-  }
+  const mappedPaper = opts.paperSize
+    ? (opts.paperSize === 'long' ? 'folio' : opts.paperSize)
+    : undefined
+  const style = resolvePdfPrintMetrics(
+    mappedPaper ? { ...opts.printStyle, paperSize: mappedPaper } : opts.printStyle
+  )
 
   const doc = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
-    format: docFormat,
+    format: style.format,
   })
 
   const pageWidth = doc.internal.pageSize.getWidth()
@@ -126,19 +129,19 @@ export const downloadMembersReportPdf = async (
     }
 
     // Left Parish Text
-    doc.setFont('times', 'bolditalic')
-    doc.setFontSize(16)
-    doc.setTextColor(15, 23, 42)
+    doc.setFont(style.font, 'bold')
+    doc.setFontSize(style.sizes.headerOrg)
+    doc.setTextColor(...style.colors.textPrimary)
     doc.text('Ministry of Altar Servers', leftMargin, 14)
 
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(10)
-    doc.setTextColor(51, 65, 85)
-    doc.text('Sacred Heart of Jesus Parish - Mbs', leftMargin, 19.5)
+    doc.setFont(style.font, 'normal')
+    doc.setFontSize(style.sizes.headerSub)
+    doc.setTextColor(...style.colors.textPrimary)
+    doc.text('Sacred Heart of Jesus Parish - MBS', leftMargin, 19.5)
     doc.text('Pilar Rd., Morning Breeze Subdivision, Caloocan City', leftMargin, 24)
 
     // Horizontal Header Divider Line
-    doc.setDrawColor(30, 41, 59)
+    doc.setDrawColor(...style.colors.textPrimary)
     doc.setLineWidth(0.6)
     doc.line(leftMargin, 28, pageWidth - rightMargin, 28)
   }
@@ -148,16 +151,16 @@ export const downloadMembersReportPdf = async (
     ? 'ALTAR SERVERS PASTORAL EVALUATION & ATTENDANCE REPORT'
     : 'MEMBER MASTERLIST & ATTENDANCE REPORT'
   const titleText = (opts.documentTitle?.trim() || defaultTitle).toUpperCase()
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(14.5)
-  doc.setTextColor(15, 23, 42)
+  doc.setFont(style.font, 'bold')
+  doc.setFontSize(style.sizes.docTitle)
+  doc.setTextColor(...style.colors.textPrimary)
   const titleWidth = doc.getTextWidth(titleText)
-  const titleX = (pageWidth - titleWidth) / 2
+  const titleX = Math.max(leftMargin, (pageWidth - titleWidth) / 2)
   const titleY = 37
   doc.text(titleText, titleX, titleY)
   doc.setLineWidth(0.5)
-  doc.setDrawColor(15, 23, 42)
-  doc.line(titleX, titleY + 1.2, titleX + titleWidth, titleY + 1.2)
+  doc.setDrawColor(...style.colors.textPrimary)
+  doc.line(titleX, titleY + 1.2, Math.min(pageWidth - rightMargin, titleX + titleWidth), titleY + 1.2)
 
   // 4. Sub-header Metadata Row
   const dateRange = opts.dateRange
@@ -169,9 +172,9 @@ export const downloadMembersReportPdf = async (
     ? ` • Ranks: ${opts.selectedRanks.join(', ')}`
     : ''
 
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(9)
-  doc.setTextColor(71, 85, 105)
+  doc.setFont(style.font, 'normal')
+  doc.setFontSize(style.sizes.denseTableBody)
+  doc.setTextColor(...style.colors.textPrimary)
   doc.text(`Covered Period: ${rangeSubtitle}${rankSubtitle}`, leftMargin, 45)
   doc.text(
     `Generated: ${dateStr} at ${timeStr} • Total Records: ${rows.length}`,
@@ -193,19 +196,19 @@ export const downloadMembersReportPdf = async (
         4: { halign: 'center' as const, cellWidth: 16 },
         5: { halign: 'center' as const, cellWidth: 16 },
         6: { halign: 'center' as const, fontStyle: 'bold' as const, cellWidth: 22 },
-        7: { cellWidth: 'auto' as const, fontSize: 8 },
+        7: { cellWidth: 'auto' as const },
       }
     : {
         0: { halign: 'center' as const, cellWidth: 10, fontStyle: 'bold' as const },
-        1: { fontStyle: 'bold' as const, cellWidth: 52 },
-        2: { cellWidth: 26 },
+        1: { fontStyle: 'bold' as const, cellWidth: 50 },
+        2: { cellWidth: 25 },
         3: { halign: 'center' as const, cellWidth: 18 },
         4: { halign: 'center' as const, cellWidth: 18 },
         5: { halign: 'center' as const, cellWidth: 18 },
         6: { halign: 'center' as const, cellWidth: 18 },
         7: { halign: 'right' as const, fontStyle: 'bold' as const, cellWidth: 24 },
         8: { halign: 'center' as const, fontStyle: 'bold' as const, cellWidth: 26 },
-        9: { fontSize: 7.5, cellWidth: 'auto' as const },
+        9: { cellWidth: 'auto' as const },
       }
 
   // 6. Generate Table using autoTable
@@ -215,24 +218,29 @@ export const downloadMembersReportPdf = async (
     body: tableBody,
     theme: 'grid',
     showHead: 'everyPage',
+    styles: {
+      font: style.font,
+      lineColor: style.colors.border,
+      lineWidth: style.colors.lineWidth
+    },
     headStyles: {
-      fillColor: [30, 41, 59],
-      textColor: [255, 255, 255],
-      fontSize: 8.5,
+      fillColor: style.colors.headFill,
+      textColor: style.colors.headText,
+      fontSize: style.sizes.denseTableHead,
       fontStyle: 'bold',
       halign: 'left',
-      cellPadding: 2.5,
+      cellPadding: style.sizes.cellPadding,
     },
     bodyStyles: {
-      fontSize: 8,
-      textColor: [15, 23, 42],
-      cellPadding: 2.2,
+      fontSize: style.sizes.denseTableBody,
+      textColor: style.colors.textPrimary,
+      cellPadding: style.sizes.cellPadding,
     },
     alternateRowStyles: {
-      fillColor: [248, 250, 252],
+      fillColor: style.colors.altRowFill,
     },
     columnStyles: columnStyles as any,
-    margin: { left: leftMargin, right: rightMargin, top: 49, bottom: 16 },
+    margin: { left: leftMargin, right: rightMargin, top: 34, bottom: 16 },
     didParseCell: (data) => {
       if (isPastoral) {
         if (data.section === 'body') {
@@ -283,7 +291,7 @@ export const downloadMembersReportPdf = async (
     }
   })
 
-  let currentY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 8 : 49
+  let currentY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + style.spacing.signatureTopMargin : 49
 
   // 7. Draw dynamic signatures if enabled
   if (opts.signatureConfig?.enabled && opts.signatureConfig.signatories.length > 0) {
@@ -291,7 +299,8 @@ export const downloadMembersReportPdf = async (
       leftMargin,
       rightMargin,
       bottomMargin: 18,
-      topMarginOnNewPage: 49
+      topMarginOnNewPage: 34,
+      printStyle: style.settings
     })
   }
 
@@ -304,10 +313,27 @@ export const downloadMembersReportPdf = async (
 
   // Apply uniform standard footer across all pages
   const docCode = formatDocCodeWithDate(isPastoral ? 'EVAL' : 'MEM', now)
-  applyStandardPdfFooters(doc, docCode, { leftMargin, rightMargin })
+  applyStandardPdfFooters(doc, docCode, { leftMargin, rightMargin, printStyle: style.settings })
 
+  return { doc, isPastoral }
+}
+
+export const downloadMembersReportPdf = async (
+  rows: MemberReportRow[],
+  options?: MemberPdfOptions | { start?: string; end?: string }
+): Promise<void> => {
+  const { doc, isPastoral } = await generateMembersReportPdfDoc(rows, options)
+  const now = new Date()
   const filename = isPastoral
     ? `Pastoral_Evaluation_Report_${now.toISOString().split('T')[0]}.pdf`
     : `Ministry_Members_Report_${now.toISOString().split('T')[0]}.pdf`
   doc.save(filename)
+}
+
+export const generateMembersReportPdfBlob = async (
+  rows: MemberReportRow[],
+  options?: MemberPdfOptions | { start?: string; end?: string }
+): Promise<Blob> => {
+  const { doc } = await generateMembersReportPdfDoc(rows, options)
+  return doc.output('blob')
 }
