@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react'
+import React, { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react'
+import { createPortal } from 'react-dom'
 import type { Member } from '@/types/member'
 
 export interface MemberOptionItem {
@@ -39,28 +40,63 @@ export const MemberSearchDropdown: React.FC<MemberSearchDropdownProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [calculatedPlacement, setCalculatedPlacement] = useState<'top' | 'bottom'>(() => {
-    return placement === 'top' ? 'top' : 'bottom'
-  })
+  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({})
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
 
-  // Calculate dynamic placement based on available vertical space
-  const updatePlacement = () => {
-    if (placement === 'top' || placement === 'bottom') {
-      setCalculatedPlacement(placement)
-      return
-    }
-    if (!containerRef.current) return
-    const rect = containerRef.current.getBoundingClientRect()
-    const viewportHeight = window.innerHeight || document.documentElement.clientHeight
-    const spaceBelow = viewportHeight - rect.bottom
-    const spaceAbove = rect.top
-    // Dropdown panel height is up to ~320px
-    if (spaceBelow < 320 && spaceAbove > spaceBelow) {
-      setCalculatedPlacement('top')
+  const updatePopoverPosition = () => {
+    const trigger = triggerRef.current
+    if (!trigger) return
+    const rect = trigger.getBoundingClientRect()
+    const viewport = window.visualViewport
+    const viewportLeft = viewport?.offsetLeft ?? 0
+    const viewportTop = viewport?.offsetTop ?? 0
+    const viewportWidth = viewport?.width ?? window.innerWidth
+    const viewportHeight = viewport?.height ?? window.innerHeight
+    const margin = 8
+    const gap = 6
+
+    const desiredWidth = Math.max(rect.width, 300)
+    const width = Math.max(220, Math.min(desiredWidth, viewportWidth - margin * 2))
+    const left = Math.max(
+      viewportLeft + margin,
+      Math.min(rect.left, viewportLeft + viewportWidth - width - margin)
+    )
+
+    const spaceBelow = viewportTop + viewportHeight - rect.bottom - gap - margin
+    const spaceAbove = rect.top - viewportTop - gap - margin
+    const estimatedHeight = panelRef.current?.scrollHeight
+      ? Math.min(panelRef.current.scrollHeight, 340)
+      : 320
+
+    let opensBelow = true
+    if (placement === 'top') {
+      opensBelow = false
+    } else if (placement === 'bottom') {
+      opensBelow = true
     } else {
-      setCalculatedPlacement('bottom')
+      opensBelow = spaceBelow >= estimatedHeight || spaceBelow >= spaceAbove
     }
+
+    const availableVertical = Math.max(180, opensBelow ? spaceBelow : spaceAbove)
+    const maxHeight = Math.min(availableVertical, viewportHeight - margin * 2)
+    const actualHeight = Math.min(estimatedHeight, maxHeight)
+    const top = Math.max(
+      viewportTop + margin,
+      Math.min(
+        opensBelow ? rect.bottom + gap : rect.top - gap - actualHeight,
+        viewportTop + viewportHeight - actualHeight - margin
+      )
+    )
+
+    setPopoverStyle({
+      position: 'fixed',
+      left,
+      top,
+      width,
+      maxHeight
+    })
   }
 
   // Normalize options
@@ -114,37 +150,51 @@ export const MemberSearchDropdown: React.FC<MemberSearchDropdownProps> = ({
     })
   }, [normalizedOptions, searchQuery])
 
-  // Click outside listener
+  // Click outside & Escape listener
   useEffect(() => {
+    if (!isOpen) return
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (
+        !containerRef.current?.contains(target) &&
+        !panelRef.current?.contains(target)
+      ) {
         setIsOpen(false)
       }
     }
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside)
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false)
+        triggerRef.current?.focus()
+      }
     }
+    document.addEventListener('mousedown', handleClickOutside)
+    window.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('mousedown', handleClickOutside)
+      window.removeEventListener('keydown', handleKeyDown)
     }
   }, [isOpen])
 
-  // Reposition on resize/scroll while open
-  useEffect(() => {
+  // Reposition on open, resize, scroll, or visualViewport changes
+  useLayoutEffect(() => {
     if (!isOpen) return
-    updatePlacement()
-    window.addEventListener('resize', updatePlacement)
-    window.addEventListener('scroll', updatePlacement, true)
+    updatePopoverPosition()
+    window.addEventListener('resize', updatePopoverPosition)
+    window.addEventListener('scroll', updatePopoverPosition, true)
+    window.visualViewport?.addEventListener('resize', updatePopoverPosition)
+    window.visualViewport?.addEventListener('scroll', updatePopoverPosition)
     return () => {
-      window.removeEventListener('resize', updatePlacement)
-      window.removeEventListener('scroll', updatePlacement, true)
+      window.removeEventListener('resize', updatePopoverPosition)
+      window.removeEventListener('scroll', updatePopoverPosition, true)
+      window.visualViewport?.removeEventListener('resize', updatePopoverPosition)
+      window.visualViewport?.removeEventListener('scroll', updatePopoverPosition)
     }
-  }, [isOpen, placement])
+  }, [isOpen, placement, searchQuery, filteredOptions.length])
 
   const handleToggle = () => {
     if (disabled) return
     if (!isOpen) {
-      updatePlacement()
       setIsOpen(true)
       setSearchQuery('')
     } else {
@@ -170,6 +220,7 @@ export const MemberSearchDropdown: React.FC<MemberSearchDropdownProps> = ({
     <div ref={containerRef} className={`relative ${isOpen ? 'z-50' : 'z-0'} ${className}`}>
       {/* TRIGGER BUTTON (Always in document flow) */}
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         onClick={handleToggle}
@@ -229,16 +280,14 @@ export const MemberSearchDropdown: React.FC<MemberSearchDropdownProps> = ({
         )}
       </button>
 
-      {/* FLOATING EXPANDED SEARCH & PICKER PANEL */}
-      {isOpen && (
+      {/* PORTALED FLOATING EXPANDED SEARCH & PICKER PANEL */}
+      {isOpen && createPortal(
         <div
-          className={`absolute left-0 right-0 min-w-[280px] p-3.5 sm:p-4 bg-white border-2 border-indigo-600 rounded-2xl shadow-2xl space-y-2.5 z-50 animate-in fade-in zoom-in-95 duration-150 ${
-            calculatedPlacement === 'top'
-              ? 'bottom-full mb-1.5 origin-bottom'
-              : 'top-full mt-1.5 origin-top'
-          }`}
+          ref={panelRef}
+          style={popoverStyle}
+          className="fixed z-[120] p-3.5 sm:p-4 bg-white border-2 border-indigo-600 rounded-2xl shadow-2xl flex flex-col gap-2.5 animate-in fade-in zoom-in-95 duration-150 overflow-hidden"
         >
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2 shrink-0">
             <span className="text-xs font-black text-slate-900">{title}</span>
             <button
               type="button"
@@ -258,10 +307,10 @@ export const MemberSearchDropdown: React.FC<MemberSearchDropdownProps> = ({
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Type to search name, rank, or order..."
-            className="w-full p-2.5 border border-slate-300 rounded-xl text-xs bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none font-medium"
+            className="w-full p-2.5 border border-slate-300 rounded-xl text-xs bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none font-medium shrink-0"
           />
 
-          <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+          <div className="space-y-1.5 flex-1 min-h-0 max-h-56 overflow-y-auto pr-1">
             {filteredOptions.length === 0 ? (
               <div className="p-3 text-center text-xs text-slate-400 italic">
                 No matching members found.
@@ -297,7 +346,8 @@ export const MemberSearchDropdown: React.FC<MemberSearchDropdownProps> = ({
               })
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

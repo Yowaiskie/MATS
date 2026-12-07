@@ -72,7 +72,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   ariaLabel,
   error,
   ariaDescribedBy,
-  portal = false,
+  portal = true,
   selectionMode = 'date',
   formatDisplay = 'long'
 }) => {
@@ -347,7 +347,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
       role="dialog"
       aria-label={ariaLabel || placeholder}
       style={portal ? popoverStyle : undefined}
-      className={`${portal ? 'fixed z-[110]' : 'absolute top-full mt-1.5 z-50'} bg-white rounded-2xl border border-slate-200 shadow-xl p-3 w-72 space-y-2.5 animate-in fade-in zoom-in-95 duration-150 select-none ${
+      className={`${portal ? 'fixed z-[120]' : 'absolute top-full mt-1.5 z-50'} bg-white rounded-2xl border border-slate-200 shadow-xl p-3 w-72 space-y-2.5 animate-in fade-in zoom-in-95 duration-150 select-none ${
         portal ? '' : align === 'right' ? 'right-0' : 'left-0'
       }`}
     >
