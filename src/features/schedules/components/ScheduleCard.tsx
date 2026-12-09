@@ -185,6 +185,13 @@ export const ScheduleCard: React.FC<ScheduleCardProps> = ({
 
         {/* Title Area with fixed height for equal row height alignment */}
         <div>
+          {schedule.eventId && (
+            <div className="mb-1 flex items-center gap-1.5 flex-wrap">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+                Event{schedule.eventGroupLabel ? ` · ${schedule.eventGroupLabel}` : ''}
+              </span>
+            </div>
+          )}
           <h3 
             onClick={() => onView && onView(schedule)}
             className={`text-sm font-extrabold text-slate-900 group-hover:text-indigo-600 transition-colors leading-snug line-clamp-2 h-10 flex items-center ${onView ? 'cursor-pointer' : ''}`}

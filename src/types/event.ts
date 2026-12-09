@@ -1,7 +1,7 @@
 export type EventStage = 'Planning' | 'Preparation' | 'Ready' | 'Ongoing' | 'Completed' | 'Cancelled';
 export type Priority = 'Low' | 'Medium' | 'High' | 'Critical';
 export type TaskStatus = 'Not Started' | 'In Progress' | 'Waiting' | 'Blocked' | 'Completed' | 'Cancelled' | 'Overdue';
-export type EventOptionalModule = 'timeline' | 'finance' | 'forms' | 'requirements' | 'contributions';
+export type EventOptionalModule = 'timeline' | 'finance' | 'forms' | 'requirements' | 'contributions' | 'service_schedule';
 
 export const ALL_EVENT_OPTIONAL_MODULES: EventOptionalModule[] = [
   'timeline',
@@ -9,6 +9,7 @@ export const ALL_EVENT_OPTIONAL_MODULES: EventOptionalModule[] = [
   'forms',
   'requirements',
   'contributions',
+  'service_schedule',
 ];
 
 export interface Event {

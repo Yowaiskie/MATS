@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo, useId } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useId } from 'react'
+import { createPortal } from 'react-dom'
 
 export interface CustomSelectOption {
   value: string | number
@@ -53,6 +54,9 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   )
   const [searchTerm, setSearchTerm] = useState('')
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({})
   const errorId = useId()
   const searchInputRef = useRef<HTMLInputElement>(null)
 
@@ -66,7 +70,12 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
         setIsOpen(false)
       }
     }
@@ -80,6 +89,41 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
       window.removeEventListener('keydown', handleKeyDown)
     }
   }, [])
+
+  useLayoutEffect(() => {
+    if (!isOpen) return
+    const updatePosition = () => {
+      const trigger = triggerRef.current
+      if (!trigger) return
+      const rect = trigger.getBoundingClientRect()
+      const viewportW = window.innerWidth
+      const viewportH = window.innerHeight
+      const pad = 8
+      const width = Math.min(Math.max(rect.width, 160), viewportW - pad * 2)
+      const menuHeight = menuRef.current?.offsetHeight || 240
+      const spaceBelow = viewportH - rect.bottom - pad
+      const spaceAbove = rect.top - pad
+      const openAbove = spaceBelow < Math.min(menuHeight, 220) && spaceAbove > spaceBelow
+      const top = openAbove
+        ? Math.max(pad, rect.top - Math.min(menuHeight, spaceAbove) - 6)
+        : Math.min(viewportH - pad - 120, rect.bottom + 6)
+      const left = Math.min(Math.max(pad, rect.left), viewportW - width - pad)
+      setMenuStyle({
+        position: 'fixed',
+        top,
+        left,
+        width,
+        zIndex: 120
+      })
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [isOpen, options.length])
 
   useEffect(() => {
     if (isOpen && searchable === true) {
@@ -140,6 +184,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
       <div className="relative">
         <button
+          ref={triggerRef}
           type="button"
           id={id}
           aria-invalid={Boolean(error)}
@@ -184,8 +229,12 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           </div>
         </button>
 
-        {isOpen && (
-          <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 p-1.5 space-y-1 min-w-full max-h-64 overflow-y-auto animate-in fade-in zoom-in-95 duration-100">
+        {isOpen && typeof document !== 'undefined' && createPortal(
+          <div
+            ref={menuRef}
+            style={menuStyle}
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl p-1.5 space-y-1 max-h-64 overflow-y-auto animate-in fade-in zoom-in-95 duration-100"
+          >
             {menuTitle && (
               <div className="px-2.5 py-1 text-[10px] font-black text-slate-400 uppercase tracking-wider">
                 {menuTitle}
@@ -263,7 +312,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                 })
               )}
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
 

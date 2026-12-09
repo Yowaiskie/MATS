@@ -35,6 +35,11 @@ export const EVENT_OPTIONAL_MODULE_CONFIG: EventOptionalModuleMeta[] = [
     key: 'contributions',
     label: 'Contributions',
     description: 'Track pledges, member contributions, and finance linking'
+  },
+  {
+    key: 'service_schedule',
+    label: 'Schedule & Groupings',
+    description: 'Server groupings, Simbang Gabi / special Mass schedules, Attendance sync, and PDF export'
   }
 ]
 

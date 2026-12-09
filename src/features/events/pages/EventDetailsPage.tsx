@@ -11,6 +11,7 @@ import { EventFinanceBoard } from '../components/EventFinanceBoard'
 import { EventFormsTab } from '../components/EventFormsTab'
 import { EventContributionsBoard } from '../components/EventContributionsBoard'
 import { EventRequirementsTab } from '../components/EventRequirementsTab'
+import { EventServiceScheduleTab } from '../components/EventServiceScheduleTab'
 import { EventFormModal } from '../components/EventFormModal'
 import { EventModulesModal } from '../components/EventModulesModal'
 import { dashboardService } from '@/services/dashboardService'
@@ -22,7 +23,7 @@ import { useToast } from '@/context/ToastContext'
 import { isEventModuleEnabled } from '@/utils/eventModules'
 import type { EventOptionalModule } from '@/types/event'
 
-type TabType = 'overview' | 'team' | 'tasks' | 'timeline' | 'finance' | 'forms' | 'contributions' | 'requirements'
+type TabType = 'overview' | 'team' | 'tasks' | 'timeline' | 'finance' | 'forms' | 'contributions' | 'requirements' | 'service_schedule'
 
 export const EventDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
@@ -133,6 +134,7 @@ export const EventDetailsPage: React.FC = () => {
   const showForms = isEventModuleEnabled(event, 'forms')
   const showRequirements = isEventModuleEnabled(event, 'requirements')
   const showContributions = isEventModuleEnabled(event, 'contributions') && canViewContributions
+  const showServiceSchedule = isEventModuleEnabled(event, 'service_schedule')
 
   const visibleTabs: { key: TabType; label: string }[] = [
     { key: 'overview', label: 'Overview' },
@@ -142,7 +144,8 @@ export const EventDetailsPage: React.FC = () => {
     ...(showFinance ? [{ key: 'finance' as TabType, label: 'Finance' }] : []),
     ...(showForms ? [{ key: 'forms' as TabType, label: 'Forms' }] : []),
     ...(showRequirements ? [{ key: 'requirements' as TabType, label: 'Requirements' }] : []),
-    ...(showContributions ? [{ key: 'contributions' as TabType, label: 'Contributions' }] : [])
+    ...(showContributions ? [{ key: 'contributions' as TabType, label: 'Contributions' }] : []),
+    ...(showServiceSchedule ? [{ key: 'service_schedule' as TabType, label: 'Schedule & Groupings' }] : [])
   ]
 
   const effectiveTab: TabType = visibleTabs.some(t => t.key === activeTab) ? activeTab : 'tasks'
@@ -236,6 +239,8 @@ export const EventDetailsPage: React.FC = () => {
         <EventRequirementsTab key={event.id} eventId={event.id} eventName={event.title} isHeadOrCreator={isHeadOrCreator} />
       ) : effectiveTab === 'contributions' && showContributions ? (
         <EventContributionsBoard eventId={event.id!} eventName={event.title} isHeadOrCreator={isHeadOrCreator} />
+      ) : effectiveTab === 'service_schedule' && showServiceSchedule ? (
+        <EventServiceScheduleTab event={event} isHeadOrCreator={isHeadOrCreator} />
       ) : (
         <div className="bg-white rounded-xl shadow-xs border border-gray-200 p-8 text-center text-gray-500">
           This tab content is not implemented yet.

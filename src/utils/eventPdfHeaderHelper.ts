@@ -32,8 +32,8 @@ export async function createEventPdfHeader(
     } else if (logoParish) {
       doc.addImage(logoParish, 'PNG', width - 28, 6.5, 16, 16)
     }
-    doc.setFont(metrics.font, 'bold')
-    doc.setFontSize(metrics.sizes.headerOrg)
+    doc.setFont('times', 'bolditalic')
+    doc.setFontSize(metrics.sizes.headerOrg + 1)
     doc.setTextColor(...metrics.colors.textPrimary)
     doc.text('Ministry of Altar Servers', 14, 14)
     doc.setFont(metrics.font, 'normal')
