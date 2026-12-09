@@ -172,6 +172,7 @@ export const SchedulesPage: React.FC = () => {
   const [timeFilter, setTimeFilter] = useState(initialFilters.timeFilter || '')
   const [searchQuery, setSearchQuery] = useState(initialFilters.searchQuery || '')
   const [attendanceFilter, setAttendanceFilter] = useState<'all' | ScheduleAttendanceState>(initialFilters.attendanceFilter || 'all')
+  const [eventOnlyFilter, setEventOnlyFilter] = useState(false)
   const [attendanceSessions, setAttendanceSessions] = useState<AttendanceSession[]>([])
 
   // Pagination
@@ -599,6 +600,8 @@ export const SchedulesPage: React.FC = () => {
 
       if (!matchesDate || !matchesTime) return false
 
+      if (eventOnlyFilter && !s.eventId) return false
+
       if (attendanceFilter !== 'all') {
         const attState = getAttendanceState(s.id, getScheduleStatus(s), s)
         if (attState !== attendanceFilter) return false
@@ -614,14 +617,16 @@ export const SchedulesPage: React.FC = () => {
             s.title.toLowerCase().includes(word) ||
             s.date.toLowerCase().includes(word) ||
             formattedDate.includes(word) ||
-            formattedTime.includes(word)
+            formattedTime.includes(word) ||
+            (s.eventTitle || '').toLowerCase().includes(word) ||
+            (s.eventGroupLabel || '').toLowerCase().includes(word)
           )
         })
       }
 
       return true
     })
-  }, [schedules, dateFilterMode, dateFilter, startDateFilter, endDateFilter, timeFilter, attendanceFilter, searchQuery, attendanceSessions, viewMode])
+  }, [schedules, dateFilterMode, dateFilter, startDateFilter, endDateFilter, timeFilter, attendanceFilter, eventOnlyFilter, searchQuery, attendanceSessions, viewMode])
 
   const totalPages = Math.max(1, Math.ceil(filteredSchedules.length / PAGE_SIZE))
   const safePage = Math.min(currentPage, totalPages)
@@ -1013,6 +1018,17 @@ export const SchedulesPage: React.FC = () => {
                   className="px-2 py-0.5 text-[10px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-md border border-slate-200 transition-colors cursor-pointer"
                 >
                   Next 7 Days
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEventOnlyFilter(prev => !prev)}
+                  className={`px-2 py-0.5 text-[10px] font-bold rounded-md border transition-colors cursor-pointer ${
+                    eventOnlyFilter
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border-indigo-200'
+                  }`}
+                >
+                  Event Schedules ({schedules.filter(s => Boolean(s.eventId)).length})
                 </button>
               </div>
             </div>

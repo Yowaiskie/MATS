@@ -95,8 +95,8 @@ export const generateQualificationsReportPdfDoc = async (
       doc.addImage(logoParish, 'PNG', pageWidth - 28, 6.5, 16, 16)
     }
 
-    doc.setFont(style.font, 'bold')
-    doc.setFontSize(style.sizes.headerOrg)
+    doc.setFont('times', 'bolditalic')
+    doc.setFontSize(style.sizes.headerOrg + 1)
     doc.setTextColor(...style.colors.textPrimary)
     doc.text('Ministry of Altar Servers', 14, 14)
 

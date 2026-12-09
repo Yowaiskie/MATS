@@ -90,8 +90,8 @@ export const generateFinanceReportPdfDoc = async (
     }
 
     // Left Parish Text
-    doc.setFont(style.font, 'bold')
-    doc.setFontSize(style.sizes.headerOrg)
+    doc.setFont('times', 'bolditalic')
+    doc.setFontSize(style.sizes.headerOrg + 1)
     doc.setTextColor(...style.colors.textPrimary)
     doc.text('Ministry of Altar Servers', 14, 10.5)
 

@@ -281,6 +281,16 @@ service cloud.firestore {
       allow read, create, update, delete: if isAuthenticated();
     }
 
+    match /eventServiceSchedules/{eventId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAuthenticated() && (
+        isSuperAdmin() ||
+        hasPermission('canManageEvents') ||
+        hasPermission('canManageSchedules') ||
+        isEventHeadOrCreator(eventId)
+      );
+    }
+
     function isEventHeadOrCreator(eventId) {
       return isAuthenticated() &&
              eventId != null &&

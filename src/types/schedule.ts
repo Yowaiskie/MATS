@@ -6,6 +6,10 @@ export interface Schedule {
   id: string
   publicationId?: string // Owning SchedulePublication ID for publication isolation
   templateId?: string // Source ScheduleTemplate ID when generated from template
+  eventId?: string // Source Event ID when synced from Event Service Schedule & Groupings
+  eventTitle?: string // Human-readable source event title
+  eventGroupLabel?: string // Assigned group label (e.g. 'Group 1', 'All Servers')
+  eventSlotId?: string // Source EventServiceSlot ID for idempotent resync
   title: string
   category?: ScheduleCategoryKey
   date: string // YYYY-MM-DD
@@ -23,6 +27,10 @@ export interface Schedule {
 export interface ScheduleInput {
   publicationId?: string
   templateId?: string
+  eventId?: string
+  eventTitle?: string
+  eventGroupLabel?: string
+  eventSlotId?: string
   title: string
   category?: ScheduleCategoryKey
   date: string

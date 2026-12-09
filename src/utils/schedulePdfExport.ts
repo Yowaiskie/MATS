@@ -97,8 +97,8 @@ export const generateSchedulePdfDoc = async (
 
   // 2. Draw Uniform Official Header
   // Left: Parish Information
-  doc.setFont(style.font, 'bold')
-  doc.setFontSize(style.sizes.headerOrg)
+  doc.setFont('times', 'bolditalic')
+  doc.setFontSize(style.sizes.headerOrg + 1)
   doc.setTextColor(...style.colors.textPrimary)
   doc.text('Ministry of Altar Servers', leftMargin, 11)
 
