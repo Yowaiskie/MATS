@@ -507,7 +507,11 @@ service cloud.firestore {
     }
 
     match /eventFormResponses/{responseId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() || (
+        resource.data.formId != null &&
+        exists(/databases/$(database)/documents/eventForms/$(resource.data.formId)) &&
+        get(/databases/$(database)/documents/eventForms/$(resource.data.formId)).data.get('allowPublicResponseLookup', false) == true
+      );
       allow create: if isAuthenticated() || (
         isValidString(request.resource.data.formId, 1, 150) &&
         request.resource.data.status == 'submitted' &&

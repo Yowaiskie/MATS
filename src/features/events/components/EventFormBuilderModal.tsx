@@ -237,6 +237,12 @@ export const EventFormBuilderModal: React.FC<EventFormBuilderModalProps> = ({
   )
   const [allowEditResponse, setAllowEditResponse] = useState(formToEdit?.allowEditResponse ?? false)
   const [allowMultipleResponses, setAllowMultipleResponses] = useState(formToEdit?.allowMultipleResponses ?? true)
+  const [allowPublicResponseLookup, setAllowPublicResponseLookup] = useState(
+    formToEdit?.allowPublicResponseLookup ?? false
+  )
+  const [publicLookupButtonLabel, setPublicLookupButtonLabel] = useState(
+    formToEdit?.publicLookupButtonLabel || 'View Wishlist'
+  )
 
   // Questions State
   const [questions, setQuestions] = useState<EventFormQuestion[]>([])
@@ -543,6 +549,8 @@ export const EventFormBuilderModal: React.FC<EventFormBuilderModalProps> = ({
         confirmationMessage: confirmationMessage.trim(),
         allowEditResponse,
         allowMultipleResponses,
+        allowPublicResponseLookup,
+        publicLookupButtonLabel: publicLookupButtonLabel.trim() || 'View Wishlist',
         createdByUid: profile?.uid || 'system',
         createdByName: profile?.displayName || profile?.email || 'Organizer'
       }
@@ -2320,6 +2328,38 @@ export const EventFormBuilderModal: React.FC<EventFormBuilderModalProps> = ({
                   onChange={e => setAllowEditResponse(e.target.checked)}
                   className="h-4 w-4 text-indigo-600 rounded-md border-slate-300"
                 />
+              </div>
+
+              <div className="p-4 bg-indigo-50/50 border border-indigo-200/80 rounded-xl space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-xs font-bold text-indigo-950">Allow Public Response Lookup (e.g. Monito-Monita Wishlist)</h4>
+                    <p className="text-[11px] text-slate-600">
+                      Adds a public tab on the form link so anyone can search a participant&apos;s name and view their submitted answers (even after submissions close).
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={allowPublicResponseLookup}
+                    onChange={e => setAllowPublicResponseLookup(e.target.checked)}
+                    className="h-4 w-4 text-indigo-600 rounded-md border-slate-300 shrink-0 cursor-pointer"
+                  />
+                </div>
+
+                {allowPublicResponseLookup && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-indigo-900 mb-1">
+                      Lookup Tab Button Label
+                    </label>
+                    <input
+                      type="text"
+                      value={publicLookupButtonLabel}
+                      onChange={e => setPublicLookupButtonLabel(e.target.value)}
+                      placeholder="View Wishlist"
+                      className="w-full p-2.5 border border-indigo-200 rounded-xl text-xs font-semibold bg-white text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
