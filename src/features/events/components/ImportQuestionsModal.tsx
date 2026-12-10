@@ -1,6 +1,11 @@
 import React, { useState } from 'react'
 import { Modal } from '@/components/Modal'
-import type { EventFormQuestion, QuestionType } from '@/types/eventForm'
+import type {
+  AppointmentDateConfig,
+  EventFormQuestion,
+  QuestionType,
+  VisibilityCondition
+} from '@/types/eventForm'
 
 interface ImportQuestionsModalProps {
   isOpen: boolean
@@ -12,10 +17,15 @@ interface ImportQuestionsModalProps {
 type TabMode = 'templates' | 'csv' | 'paste'
 
 interface ParsedQuestionPreview {
+  tempId?: string
   question: string
+  description?: string
+  placeholder?: string
   type: QuestionType
   required: boolean
   options?: string[]
+  appointmentConfig?: AppointmentDateConfig[]
+  visibilityCondition?: VisibilityCondition
   lowRatingLabel?: string
   highRatingLabel?: string
 }
@@ -36,7 +46,197 @@ export const ImportQuestionsModal: React.FC<ImportQuestionsModalProps> = ({
   if (!isOpen) return null
 
   // 1-Click Templates definition
-  const getTemplateQuestions = (templateType: 'altar_server_eval' | 'general_survey'): ParsedQuestionPreview[] => {
+  const getTemplateQuestions = (
+    templateType: 'altar_server_eval' | 'general_survey' | 'pax_tecum_2026'
+  ): ParsedQuestionPreview[] => {
+    if (templateType === 'pax_tecum_2026') {
+      const paxTecumSchedules: Array<{
+        street: string
+        dayLabel: string
+        date: string
+        windowLabel: string
+        slots: Array<{ id: string; startTime: string; endTime: string; maxCapacity: number }>
+      }> = [
+        {
+          street: 'Arayat St. & Reparo St.',
+          dayLabel: 'Day 1 - Dec 26 (Sat)',
+          date: '2026-12-26',
+          windowLabel: '1:00 PM - 3:00 PM (Max 6 Houses)',
+          slots: [
+            { id: 'slot_arayat_1', startTime: '01:00 PM', endTime: '02:00 PM', maxCapacity: 3 },
+            { id: 'slot_arayat_2', startTime: '02:00 PM', endTime: '03:00 PM', maxCapacity: 3 }
+          ]
+        },
+        {
+          street: 'Olvina Homes',
+          dayLabel: 'Day 1 - Dec 26 (Sat)',
+          date: '2026-12-26',
+          windowLabel: '3:00 PM - 6:00 PM (Max 6 Houses)',
+          slots: [
+            { id: 'slot_olvina_1', startTime: '03:00 PM', endTime: '04:00 PM', maxCapacity: 2 },
+            { id: 'slot_olvina_2', startTime: '04:00 PM', endTime: '05:00 PM', maxCapacity: 2 },
+            { id: 'slot_olvina_3', startTime: '05:00 PM', endTime: '06:00 PM', maxCapacity: 2 }
+          ]
+        },
+        {
+          street: 'Upper Tinio St.',
+          dayLabel: 'Day 2 - Dec 28 (Mon)',
+          date: '2026-12-28',
+          windowLabel: '8:00 AM - 10:00 AM (Max 6 Houses)',
+          slots: [
+            { id: 'slot_utinio_1', startTime: '08:00 AM', endTime: '09:00 AM', maxCapacity: 3 },
+            { id: 'slot_utinio_2', startTime: '09:00 AM', endTime: '10:00 AM', maxCapacity: 3 }
+          ]
+        },
+        {
+          street: 'Lower Tinio St.',
+          dayLabel: 'Day 2 - Dec 28 (Mon)',
+          date: '2026-12-28',
+          windowLabel: '10:00 AM - 12:00 PM (Max 6 Houses)',
+          slots: [
+            { id: 'slot_ltinio_1', startTime: '10:00 AM', endTime: '11:00 AM', maxCapacity: 3 },
+            { id: 'slot_ltinio_2', startTime: '11:00 AM', endTime: '12:00 PM', maxCapacity: 3 }
+          ]
+        },
+        {
+          street: 'Lower Concepcion St.',
+          dayLabel: 'Day 2 - Dec 28 (Mon)',
+          date: '2026-12-28',
+          windowLabel: '1:00 PM - 2:00 PM (Max 3 Houses)',
+          slots: [
+            { id: 'slot_lconc_1', startTime: '01:00 PM', endTime: '02:00 PM', maxCapacity: 3 }
+          ]
+        },
+        {
+          street: 'Upper Concepcion St.',
+          dayLabel: 'Day 2 - Dec 28 (Mon)',
+          date: '2026-12-28',
+          windowLabel: '2:00 PM - 4:00 PM (Max 6 Houses)',
+          slots: [
+            { id: 'slot_uconc_1', startTime: '02:00 PM', endTime: '03:00 PM', maxCapacity: 3 },
+            { id: 'slot_uconc_2', startTime: '03:00 PM', endTime: '04:00 PM', maxCapacity: 3 }
+          ]
+        },
+        {
+          street: 'Loreto St. & Paz St.',
+          dayLabel: 'Day 2 - Dec 28 (Mon)',
+          date: '2026-12-28',
+          windowLabel: '4:00 PM - 6:00 PM (Max 6 Houses)',
+          slots: [
+            { id: 'slot_loreto_1', startTime: '04:00 PM', endTime: '05:00 PM', maxCapacity: 3 },
+            { id: 'slot_loreto_2', startTime: '05:00 PM', endTime: '06:00 PM', maxCapacity: 3 }
+          ]
+        },
+        {
+          street: 'Lower Monseratt St.',
+          dayLabel: 'Day 3 - Dec 29 (Tue)',
+          date: '2026-12-29',
+          windowLabel: '8:00 AM - 10:00 AM (Max 6 Houses)',
+          slots: [
+            { id: 'slot_lmons_1', startTime: '08:00 AM', endTime: '09:00 AM', maxCapacity: 3 },
+            { id: 'slot_lmons_2', startTime: '09:00 AM', endTime: '10:00 AM', maxCapacity: 3 }
+          ]
+        },
+        {
+          street: 'Upper Monseratt St.',
+          dayLabel: 'Day 3 - Dec 29 (Tue)',
+          date: '2026-12-29',
+          windowLabel: '10:00 AM - 12:00 PM (Max 6 Houses)',
+          slots: [
+            { id: 'slot_umons_1', startTime: '10:00 AM', endTime: '11:00 AM', maxCapacity: 3 },
+            { id: 'slot_umons_2', startTime: '11:00 AM', endTime: '12:00 PM', maxCapacity: 3 }
+          ]
+        },
+        {
+          street: 'Upper Asuncion St.',
+          dayLabel: 'Day 3 - Dec 29 (Tue)',
+          date: '2026-12-29',
+          windowLabel: '1:00 PM - 3:00 PM (Max 6 Houses)',
+          slots: [
+            { id: 'slot_uasun_1', startTime: '01:00 PM', endTime: '02:00 PM', maxCapacity: 3 },
+            { id: 'slot_uasun_2', startTime: '02:00 PM', endTime: '03:00 PM', maxCapacity: 3 }
+          ]
+        },
+        {
+          street: 'Lower Asuncion St.',
+          dayLabel: 'Day 3 - Dec 29 (Tue)',
+          date: '2026-12-29',
+          windowLabel: '3:00 PM - 6:00 PM (Max 6 Houses)',
+          slots: [
+            { id: 'slot_lasun_1', startTime: '03:00 PM', endTime: '04:00 PM', maxCapacity: 2 },
+            { id: 'slot_lasun_2', startTime: '04:00 PM', endTime: '05:00 PM', maxCapacity: 2 },
+            { id: 'slot_lasun_3', startTime: '05:00 PM', endTime: '06:00 PM', maxCapacity: 2 }
+          ]
+        }
+      ]
+
+      return [
+        {
+          tempId: 'pax_full_name',
+          question: 'Full Name',
+          description: 'Please enter the full name of the household contact person.',
+          type: 'name_selector',
+          required: true
+        },
+        {
+          tempId: 'pax_contact',
+          question: 'Contact Number',
+          description: 'Active mobile number so our servers can contact you upon arrival.',
+          type: 'contact_number',
+          required: true
+        },
+        {
+          tempId: 'pax_street',
+          question: 'Select Street / Area',
+          description: 'Select your street to view your assigned Pax Tecum schedule and available time slots.',
+          type: 'dropdown',
+          required: true,
+          options: paxTecumSchedules.map(s => s.street)
+        },
+        {
+          tempId: 'pax_house_no',
+          question: 'Address / House No.',
+          placeholder: 'e.g. Blk 4 Lot 12 or #24',
+          type: 'short_text',
+          required: true
+        },
+        {
+          tempId: 'pax_landmark',
+          question: 'Nearest Landmark',
+          description: 'Optional — helps our group locate your house faster.',
+          placeholder: 'e.g. Near sari-sari store, green gate, beside chapel',
+          type: 'short_text',
+          required: false
+        },
+        ...paxTecumSchedules.map((sched, index): ParsedQuestionPreview => ({
+          tempId: `pax_slot_${index + 1}`,
+          question: `Select Time Slot (${sched.street})`,
+          description: `${sched.dayLabel} • ${sched.windowLabel}`,
+          type: 'appointment_slots',
+          required: true,
+          visibilityCondition: {
+            questionId: 'pax_street',
+            operator: 'equals',
+            value: sched.street
+          },
+          appointmentConfig: [
+            {
+              id: `date_${sched.date}_${index + 1}`,
+              date: sched.date,
+              label: `${sched.dayLabel} — ${sched.street}`,
+              slots: sched.slots.map(s => ({
+                id: s.id,
+                startTime: s.startTime,
+                endTime: s.endTime,
+                label: sched.street,
+                maxCapacity: s.maxCapacity
+              }))
+            }
+          ]
+        }))
+      ]
+    }
+
     if (templateType === 'altar_server_eval') {
       return [
         {
@@ -293,20 +493,44 @@ export const ImportQuestionsModal: React.FC<ImportQuestionsModalProps> = ({
     if (itemsToImport.length === 0) return
 
     const now = Date.now()
-    const converted: EventFormQuestion[] = itemsToImport.map((item, idx) => ({
-      id: `q_${now}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
-      formId: '',
-      eventId,
-      type: item.type,
-      question: item.question,
-      required: item.required,
-      order: idx + 1,
-      options: item.options,
-      maxRating: item.type === 'rating' ? 5 : undefined,
-      ratingScaleType: item.type === 'rating' ? 'stars' : undefined,
-      lowRatingLabel: item.lowRatingLabel,
-      highRatingLabel: item.highRatingLabel,
-    }))
+    const tempIdToRealId = new Map<string, string>()
+
+    const generatedIds = itemsToImport.map((item, idx) => {
+      const realId = `q_${now}_${idx}_${Math.random().toString(36).substring(2, 6)}`
+      if (item.tempId) {
+        tempIdToRealId.set(item.tempId, realId)
+      }
+      return realId
+    })
+
+    const converted: EventFormQuestion[] = itemsToImport.map((item, idx) => {
+      const remappedCondition = item.visibilityCondition
+        ? {
+            ...item.visibilityCondition,
+            questionId:
+              tempIdToRealId.get(item.visibilityCondition.questionId) ||
+              item.visibilityCondition.questionId
+          }
+        : undefined
+
+      return {
+        id: generatedIds[idx],
+        formId: '',
+        eventId,
+        type: item.type,
+        question: item.question,
+        ...(item.description ? { description: item.description } : {}),
+        ...(item.placeholder ? { placeholder: item.placeholder } : {}),
+        required: item.required,
+        order: idx + 1,
+        ...(item.options ? { options: item.options } : {}),
+        ...(item.appointmentConfig ? { appointmentConfig: item.appointmentConfig } : {}),
+        ...(remappedCondition ? { visibilityCondition: remappedCondition } : {}),
+        ...(item.type === 'rating' ? { maxRating: 5, ratingScaleType: 'stars' as const } : {}),
+        ...(item.lowRatingLabel ? { lowRatingLabel: item.lowRatingLabel } : {}),
+        ...(item.highRatingLabel ? { highRatingLabel: item.highRatingLabel } : {})
+      }
+    })
 
     onImport(converted, replaceExisting)
     onClose()
@@ -389,6 +613,35 @@ export const ImportQuestionsModal: React.FC<ImportQuestionsModalProps> = ({
             </p>
 
             <div className="grid grid-cols-1 gap-3">
+              {/* Pax Tecum 2026 House-to-House Schedule */}
+              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/90 flex flex-col justify-between gap-3 hover:bg-emerald-50 transition">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-black text-[10px] uppercase tracking-wide">
+                      Pax Tecum 2026
+                    </span>
+                    <h4 className="font-black text-slate-900 text-sm">
+                      Pax Tecum House-to-House Schedule (16 Questions)
+                    </h4>
+                  </div>
+                  <p className="text-slate-600 text-xs leading-relaxed">
+                    Includes <strong>Full Name</strong>, <strong>Contact Number</strong>, <strong>Select Street / Area</strong> (11 streets), <strong>Address / House No.</strong>, <strong>Nearest Landmark (Optional)</strong>, and <strong>11 Conditional 1-Hour Time Slot</strong> pickers for Dec 26, 28 &amp; 29 with per-hour house limits.
+                  </p>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-emerald-100">
+                  <span className="text-[11px] font-bold text-emerald-700">
+                    16 Questions • Auto Conditional Logic &amp; Slot Caps
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleConfirmImport(getTemplateQuestions('pax_tecum_2026'))}
+                    className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold rounded-xl text-xs cursor-pointer shadow-xs transition"
+                  >
+                    Load This Template
+                  </button>
+                </div>
+              </div>
+
               {/* Altar Server Pastoral Evaluation */}
               <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200/80 flex flex-col justify-between gap-3 hover:bg-indigo-50 transition">
                 <div className="space-y-1">

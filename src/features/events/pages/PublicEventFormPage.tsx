@@ -853,21 +853,30 @@ export const PublicEventFormPage: React.FC = () => {
         }
       }
 
+      // Exclude answers from conditionally hidden questions so switching streets never reserves a hidden slot
+      const visibleQuestionIds = new Set(visibleQuestions.map(q => q.id))
+      const visibleAnswers: Record<string, any> = {}
+      for (const [qId, val] of Object.entries(answers)) {
+        if (visibleQuestionIds.has(qId)) {
+          visibleAnswers[qId] = val
+        }
+      }
+
       const trackingNumber = await eventFormResponseService.submitResponse(
         form,
-        answers,
+        visibleAnswers,
         {
           memberUid: respMemberUid,
           memberName: respMemberName,
           email: respEmail
         },
         existingTrackingNumber || undefined,
-        questions
+        visibleQuestions
       )
 
       // Optimistically increment local slot counts so UI reflects the booking immediately
       if (form.id) {
-        const bookedTargets = extractLimitedSelections(form.id, questions, answers)
+        const bookedTargets = extractLimitedSelections(form.id, visibleQuestions, visibleAnswers)
         if (bookedTargets.length > 0 && !existingTrackingNumber) {
           setSlotCountsMap(prev => {
             const next = { ...prev }
@@ -880,9 +889,13 @@ export const PublicEventFormPage: React.FC = () => {
 
         // Persist local browser duplicate guard for single-response public forms
         if (!form.allowMultipleResponses) {
-          const appointmentQ = questions.find(q => q.type === 'appointment_slots')
+          const appointmentQ = visibleQuestions.find(
+            q =>
+              q.type === 'appointment_slots' &&
+              Boolean((visibleAnswers[q.id] as AppointmentSlotAnswer | undefined)?.date)
+          )
           const appointmentAns = appointmentQ
-            ? (answers[appointmentQ.id] as AppointmentSlotAnswer | undefined)
+            ? (visibleAnswers[appointmentQ.id] as AppointmentSlotAnswer | undefined)
             : undefined
           const savedRecord: LocalSubmissionRecord = {
             trackingNumber,
@@ -905,7 +918,7 @@ export const PublicEventFormPage: React.FC = () => {
         respondentMemberUid: respMemberUid,
         respondentMemberName: respMemberName,
         respondentEmail: respEmail,
-        answers: { ...answers },
+        answers: { ...visibleAnswers },
         status: 'submitted',
         submittedAt: new Date().toISOString()
       }
@@ -981,7 +994,12 @@ export const PublicEventFormPage: React.FC = () => {
 
           {/* Booked Appointment Summary Badge */}
           {(() => {
-            const appointmentQ = questions.find(q => q.type === 'appointment_slots')
+            const appointmentQ = questions.find(
+              q =>
+                isQuestionVisible(q) &&
+                q.type === 'appointment_slots' &&
+                Boolean((answers[q.id] as AppointmentSlotAnswer | undefined)?.date)
+            )
             const appointmentAns = appointmentQ ? (answers[appointmentQ.id] as AppointmentSlotAnswer | undefined) : undefined
             if (!appointmentAns || !appointmentAns.date) return null
 
