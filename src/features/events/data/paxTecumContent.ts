@@ -164,7 +164,7 @@ export const PAX_TECUM_2026 = {
     primaryCta: 'Register Your Household',
     secondaryCta: 'View Visitation Details',
     details: [
-      { label: 'Visitation Dates', value: 'December 25, 26, 28, and 29, 2026' },
+      { label: 'Visitation Dates', value: 'December 26, 28, and 29, 2026' },
       { label: 'Registration Target', value: 'December 20, 2026' },
       { label: 'Coverage', value: 'Sacred Heart of Jesus Parish – Morning Breeze' },
       { label: 'Registration Fee', value: 'FREE' }
