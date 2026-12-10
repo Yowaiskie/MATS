@@ -841,6 +841,161 @@
   color: var(--pt-forest);
 }
 
+.pax-tecum-page .pt-street-section {
+  margin-top: 24px;
+}
+
+.pax-tecum-page .pt-street-label {
+  margin: 0 0 10px;
+  color: #64748b;
+  font: 700 10px var(--pt-sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.pax-tecum-page .pt-street-switcher {
+  margin-top: 0;
+}
+
+.pax-tecum-page .pt-street-directory {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pax-tecum-page .pt-street-day-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pax-tecum-page .pt-street-day-heading {
+  color: var(--pt-forest);
+  font: 700 11px var(--pt-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pax-tecum-page .pt-street-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pax-tecum-page .pt-street-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: white;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pax-tecum-page .pt-street-row:hover {
+  border-color: var(--pt-forest);
+  background: #f8fafc;
+}
+
+.pax-tecum-page .pt-street-row.active {
+  border-color: var(--pt-forest);
+  background: var(--pt-forest);
+  color: white;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12);
+}
+
+.pax-tecum-page .pt-street-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pax-tecum-page .pt-street-row-info strong {
+  font: 700 12px/1.25 var(--pt-sans);
+  color: #0f172a;
+}
+
+.pax-tecum-page .pt-street-row-info small {
+  font: 500 11px/1.25 var(--pt-sans);
+  color: #64748b;
+}
+
+.pax-tecum-page .pt-street-row.active .pt-street-row-info strong {
+  color: white;
+}
+
+.pax-tecum-page .pt-street-row.active .pt-street-row-info small {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.pax-tecum-page .pt-street-row.active .pt-time-badge.open {
+  background: rgba(255, 255, 255, 0.18);
+  color: white;
+}
+
+@media (max-width: 640px) {
+  .pax-tecum-page .pt-street-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pax-tecum-page .pt-card-schedule-browser {
+  margin: 18px 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pax-tecum-page .pt-day-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+
+.pax-tecum-page .pt-day-tab {
+  padding: 8px 6px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #475569;
+  font: 700 10.5px/1.2 var(--pt-sans);
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  text-align: center;
+}
+
+.pax-tecum-page .pt-day-tab:hover {
+  color: #0f172a;
+}
+
+.pax-tecum-page .pt-day-tab.active {
+  background: var(--pt-forest);
+  color: white;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+}
+
+.pax-tecum-page .pt-card-street-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .pax-tecum-page .pt-day-tabs {
+    grid-template-columns: 1fr;
+  }
+  .pax-tecum-page .pt-card-street-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .pax-tecum-page .pt-date-switcher {
   display: flex;
   flex-wrap: wrap;
@@ -1616,7 +1771,9 @@
   .pax-tecum-page .pt-event-details { grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 20px 0 16px; }
   .pax-tecum-page .pt-event-detail-item { padding: 12px 14px; }
   .pax-tecum-page .pt-voluntary-notice { padding: 14px; font-size: 12.5px; }
+  .pax-tecum-page .pt-street-section { margin-top: 20px; }
   .pax-tecum-page .pt-date-switcher { margin-top: 20px; gap: 8px; }
+  .pax-tecum-page .pt-street-switcher { margin-top: 0; }
   .pax-tecum-page .pt-date-switcher button { min-height: 44px; padding: 0 14px; font-size: 11px; flex: 1 1 auto; }
   .pax-tecum-page .pt-availability-card { padding: 26px 18px 22px; }
   .pax-tecum-page .pt-availability-card::before { right: 18px; left: 18px; }

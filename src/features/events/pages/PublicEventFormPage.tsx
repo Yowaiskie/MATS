@@ -47,6 +47,7 @@ const getLocalSubmissionKey = (id: string) => `mats_form_submitted_${id}`
 export const PublicEventFormPage: React.FC = () => {
   const { formId } = useParams<{ eventId: string; formId: string }>()
   const [searchParams] = useSearchParams()
+  const preselectedQuestionIdParam = searchParams.get('q') || ''
   const preselectedDateParam = searchParams.get('date') || ''
   const preselectedSlotParam = searchParams.get('slot') || ''
   const fromPaxTecum = searchParams.get('from') === 'pax-tecum'
@@ -337,12 +338,24 @@ export const PublicEventFormPage: React.FC = () => {
     setExistingTrackingNumber(null)
   }, [form?.id])
 
-  // Pre-select appointment date & time slot when arriving from /pax-tecum (?date=...&slot=...)
+  // Pre-select appointment date, time slot (and parent street condition if applicable) when arriving from /pax-tecum
   useEffect(() => {
     if (!preselectedDateParam || !preselectedSlotParam || questions.length === 0) return
-    const apptQ = questions.find(
+
+    const appointmentQs = questions.filter(
       q => q.type === 'appointment_slots' && q.appointmentConfig && q.appointmentConfig.length > 0
     )
+    if (appointmentQs.length === 0) return
+
+    const apptQ =
+      (preselectedQuestionIdParam
+        ? appointmentQs.find(q => q.id === preselectedQuestionIdParam)
+        : undefined) ||
+      appointmentQs.find(q =>
+        q.appointmentConfig?.some(
+          d => d.date === preselectedDateParam && d.slots.some(s => s.id === preselectedSlotParam)
+        )
+      )
     if (!apptQ || !apptQ.appointmentConfig) return
 
     const dateCfg = apptQ.appointmentConfig.find(d => d.date === preselectedDateParam)
@@ -351,12 +364,20 @@ export const PublicEventFormPage: React.FC = () => {
 
     setSelectedAppointmentDates(prev => ({ ...prev, [apptQ.id]: dateCfg.date }))
 
-    // Only pre-select if the slot still has remaining capacity
+    // Auto-select parent conditional question (e.g. Select Street / Area) so this appointment question becomes visible
+    const parentCond = apptQ.visibilityCondition
+    const parentUpdate: Record<string, any> =
+      parentCond?.questionId && parentCond.operator === 'equals' && parentCond.value
+        ? { [parentCond.questionId]: parentCond.value }
+        : {}
+
+    // Only pre-select the slot if it still has remaining capacity
     const maxCap = slotCfg.maxCapacity || 0
+    let isSlotFull = false
     if (maxCap > 0) {
       const slotKey = buildAppointmentSlotKey(dateCfg.date, slotCfg.id)
       const booked = slotCountsMap[buildSlotCountMapKey(apptQ.id, 'appointment', slotKey)] ?? 0
-      if (booked >= maxCap) return
+      if (booked >= maxCap) isSlotFull = true
     }
 
     const preselectedAnswer: AppointmentSlotAnswer = {
@@ -366,8 +387,23 @@ export const PublicEventFormPage: React.FC = () => {
       timeRange: `${slotCfg.startTime} - ${slotCfg.endTime}`,
       slotLabel: slotCfg.label
     }
-    setAnswers(prev => (prev[apptQ.id] ? prev : { ...prev, [apptQ.id]: preselectedAnswer }))
-  }, [preselectedDateParam, preselectedSlotParam, questions, slotCountsMap])
+
+    setAnswers(prev => {
+      const next = { ...prev }
+      let changed = false
+      for (const [k, v] of Object.entries(parentUpdate)) {
+        if (!next[k]) {
+          next[k] = v
+          changed = true
+        }
+      }
+      if (!isSlotFull && !next[apptQ.id]) {
+        next[apptQ.id] = preselectedAnswer
+        changed = true
+      }
+      return changed ? next : prev
+    })
+  }, [preselectedQuestionIdParam, preselectedDateParam, preselectedSlotParam, questions, slotCountsMap])
 
   // Set of member IDs evaluated by the current officer (or submitted in this form)
   const evaluatedMemberIds = useMemo(() => {

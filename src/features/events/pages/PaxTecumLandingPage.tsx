@@ -76,6 +76,7 @@ export const PaxTecumLandingPage: React.FC = () => {
   const [linkedForm, setLinkedForm] = useState<EventForm | null>(null)
   const [questions, setQuestions] = useState<EventFormQuestion[]>([])
   const [slotCountsMap, setSlotCountsMap] = useState<Record<string, number>>({})
+  const [activeStreetQuestionId, setActiveStreetQuestionId] = useState<string>('')
   const [activeDate, setActiveDate] = useState<string>('')
   const [loadingLive, setLoadingLive] = useState(true)
   const [refreshingSlots, setRefreshingSlots] = useState(false)
@@ -179,8 +180,11 @@ export const PaxTecumLandingPage: React.FC = () => {
         const firstApptQ = qs.find(
           q => q.type === 'appointment_slots' && q.appointmentConfig && q.appointmentConfig.length > 0
         )
-        if (firstApptQ?.appointmentConfig?.[0]?.date) {
-          setActiveDate(firstApptQ.appointmentConfig[0].date)
+        if (firstApptQ) {
+          setActiveStreetQuestionId(firstApptQ.id)
+          if (firstApptQ.appointmentConfig?.[0]?.date) {
+            setActiveDate(firstApptQ.appointmentConfig[0].date)
+          }
         }
       } catch (err) {
         console.error('Failed to load Pax Tecum live schedule:', err)
@@ -209,13 +213,124 @@ export const PaxTecumLandingPage: React.FC = () => {
     }
   }, [linkedForm?.id, refreshingSlots, refreshCooldown])
 
-  const appointmentQuestion = useMemo(
+  const appointmentQuestions = useMemo(
     () =>
-      questions.find(
+      questions.filter(
         q => q.type === 'appointment_slots' && q.appointmentConfig && q.appointmentConfig.length > 0
-      ) || null,
+      ),
     [questions]
   )
+
+  const isPerStreetMode = appointmentQuestions.length > 1
+
+  const getStreetLabel = useCallback((q: EventFormQuestion): string => {
+    if (q.visibilityCondition?.value?.trim()) {
+      return q.visibilityCondition.value.trim()
+    }
+    const parenMatch = q.question.match(/\(([^)]+)\)/)
+    if (parenMatch?.[1]?.trim()) {
+      return parenMatch[1].trim()
+    }
+    const firstSlotLabel = q.appointmentConfig?.[0]?.slots?.[0]?.label?.trim()
+    if (firstSlotLabel) return firstSlotLabel
+    return q.question
+  }, [])
+
+  const appointmentQuestion = useMemo(() => {
+    if (appointmentQuestions.length === 0) return null
+    return (
+      appointmentQuestions.find(q => q.id === activeStreetQuestionId) ||
+      appointmentQuestions[0]
+    )
+  }, [appointmentQuestions, activeStreetQuestionId])
+
+  const activeStreetLabel = useMemo(
+    () => (appointmentQuestion ? getStreetLabel(appointmentQuestion) : ''),
+    [appointmentQuestion, getStreetLabel]
+  )
+
+  const handleSelectStreetQuestion = (q: EventFormQuestion, scrollToCard = false) => {
+    setActiveStreetQuestionId(q.id)
+    if (q.appointmentConfig?.[0]?.date) {
+      setActiveDate(q.appointmentConfig[0].date)
+    }
+    if (scrollToCard && window.innerWidth <= 900) {
+      const cardEl = document.getElementById('pt-availability-card')
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    }
+  }
+
+  const formatCompactTime = (timeStr: string) => timeStr.replace(/^0(\d:)/, '$1')
+
+  const streetGroupsByDate = useMemo(() => {
+    if (!isPerStreetMode) return []
+    const groupsMap = new Map<
+      string,
+      {
+        date: string
+        dayLabel: string
+        streets: Array<{
+          question: EventFormQuestion
+          streetName: string
+          timeWindow: string
+          total: number
+          remaining: number
+        }>
+      }
+    >()
+
+    appointmentQuestions.forEach(q => {
+      const dateCfg = q.appointmentConfig?.[0]
+      if (!dateCfg) return
+      const dateKey = dateCfg.date
+      const slots = dateCfg.slots || []
+      const firstStart = slots[0]?.startTime ? formatCompactTime(slots[0].startTime) : ''
+      const lastEnd = slots[slots.length - 1]?.endTime ? formatCompactTime(slots[slots.length - 1].endTime) : ''
+      const timeWindow = firstStart && lastEnd ? `${firstStart} – ${lastEnd}` : ''
+
+      let total = 0
+      let registered = 0
+      slots.forEach(slot => {
+        const maxCap = slot.maxCapacity || 0
+        if (maxCap <= 0) return
+        const key = buildAppointmentSlotKey(dateCfg.date, slot.id)
+        const booked = slotCountsMap[buildSlotCountMapKey(q.id, 'appointment', key)] ?? 0
+        total += maxCap
+        registered += Math.min(booked, maxCap)
+      })
+      const remaining = Math.max(0, total - registered)
+
+      if (!groupsMap.has(dateKey)) {
+        let dayLabel = dateKey
+        try {
+          const d = new Date(dateKey + 'T00:00:00')
+          dayLabel = d.toLocaleDateString('en-US', {
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric'
+          })
+        } catch {
+          dayLabel = dateKey
+        }
+        groupsMap.set(dateKey, { date: dateKey, dayLabel, streets: [] })
+      }
+
+      groupsMap.get(dateKey)!.streets.push({
+        question: q,
+        streetName: getStreetLabel(q),
+        timeWindow,
+        total,
+        remaining
+      })
+    })
+
+    return Array.from(groupsMap.values()).map((group, idx) => ({
+      ...group,
+      heading: `Day ${idx + 1} · ${group.dayLabel}`
+    }))
+  }, [isPerStreetMode, appointmentQuestions, slotCountsMap, getStreetLabel])
 
   const formPathSlug = linkedForm?.slug || linkedForm?.id || ''
   const isRegistrationOpen = Boolean(
@@ -227,6 +342,14 @@ export const PaxTecumLandingPage: React.FC = () => {
   )
 
   const registerHref = formPathSlug ? `/public/forms/${formPathSlug}?from=pax-tecum` : '#registration'
+
+  const activeDayGroup = useMemo(() => {
+    if (streetGroupsByDate.length === 0) return null
+    return (
+      streetGroupsByDate.find(g => g.streets.some(s => s.question.id === appointmentQuestion?.id)) ||
+      streetGroupsByDate[0]
+    )
+  }, [streetGroupsByDate, appointmentQuestion])
 
   const activeDateConfig = useMemo(() => {
     if (!appointmentQuestion?.appointmentConfig?.length) return null
@@ -266,13 +389,16 @@ export const PaxTecumLandingPage: React.FC = () => {
       return { label: 'Opening soon', tone: 'closed' as const }
     }
     if (slotStats.total > 0 && slotStats.remaining === 0) {
-      return { label: 'Selected date full', tone: 'full' as const }
+      return {
+        label: isPerStreetMode ? 'Selected street full' : 'Selected date full',
+        tone: 'full' as const
+      }
     }
     if (slotStats.total > 0 && slotStats.percent >= 85) {
       return { label: 'Limited slots', tone: 'warning' as const }
     }
     return { label: 'Registration open', tone: 'open' as const }
-  }, [loadingLive, isRegistrationOpen, slotStats])
+  }, [loadingLive, isRegistrationOpen, slotStats, isPerStreetMode])
 
   const formatDatePill = (dateStr: string) => {
     try {
@@ -283,10 +409,10 @@ export const PaxTecumLandingPage: React.FC = () => {
     }
   }
 
-  const handleSelectSlot = (dateStr: string, slotId: string) => {
+  const handleSelectSlot = (questionId: string, dateStr: string, slotId: string) => {
     if (!formPathSlug || !isRegistrationOpen) return
     navigate(
-      `/public/forms/${formPathSlug}?date=${encodeURIComponent(dateStr)}&slot=${encodeURIComponent(slotId)}&from=pax-tecum`
+      `/public/forms/${formPathSlug}?q=${encodeURIComponent(questionId)}&date=${encodeURIComponent(dateStr)}&slot=${encodeURIComponent(slotId)}&from=pax-tecum`
     )
   }
 
@@ -363,7 +489,7 @@ export const PaxTecumLandingPage: React.FC = () => {
           <div className={`pt-registration-note ${!isRegistrationOpen ? 'is-closed' : ''}`}>
             <i />
             <span>{isRegistrationOpen ? 'Registration open' : 'Pax Tecum 2026'}</span>
-            <b>Dec 25, 26, 28 &amp; 29, 2026 · Free</b>
+            <b>Dec 26, 28 &amp; 29, 2026 · Free</b>
           </div>
         </div>
       </section>
@@ -539,7 +665,7 @@ export const PaxTecumLandingPage: React.FC = () => {
               {PAX_TECUM_2026.registration.voluntaryNotice}
             </div>
 
-            {isRegistrationOpen && appointmentQuestion?.appointmentConfig && appointmentQuestion.appointmentConfig.length > 0 && (
+            {isRegistrationOpen && !isPerStreetMode && appointmentQuestion?.appointmentConfig && appointmentQuestion.appointmentConfig.length > 0 && (
               <div className="pt-date-switcher" aria-label="Select preferred visitation date">
                 {appointmentQuestion.appointmentConfig.map(dateCfg => (
                   <button
@@ -555,7 +681,7 @@ export const PaxTecumLandingPage: React.FC = () => {
             )}
           </div>
 
-          <div className={`pt-availability-card ${availabilityMeta.tone} pt-reveal`}>
+          <div id="pt-availability-card" className={`pt-availability-card ${availabilityMeta.tone} pt-reveal`}>
             <div className="pt-availability-top">
               <div>
                 <small>Household Registration</small>
@@ -596,6 +722,55 @@ export const PaxTecumLandingPage: React.FC = () => {
               </div>
             ) : (
               <>
+                {isPerStreetMode && streetGroupsByDate.length > 0 && activeDayGroup && (
+                  <div className="pt-card-schedule-browser">
+                    <div className="pt-day-tabs" role="tablist" aria-label="Select visitation day">
+                      {streetGroupsByDate.map(group => {
+                        const isSelectedDay = group.date === activeDayGroup.date
+                        return (
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={isSelectedDay}
+                            key={group.date}
+                            className={`pt-day-tab ${isSelectedDay ? 'active' : ''}`}
+                            onClick={() => {
+                              const firstStreet = group.streets[0]?.question
+                              if (firstStreet) handleSelectStreetQuestion(firstStreet)
+                            }}
+                          >
+                            {group.heading}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    <div className="pt-street-list pt-card-street-grid" aria-label="Select street or area">
+                      {activeDayGroup.streets.map(item => {
+                        const isActive = appointmentQuestion?.id === item.question.id
+                        const isFull = item.total > 0 && item.remaining === 0
+                        const isLow = item.total > 0 && item.remaining > 0 && item.remaining <= 2
+                        return (
+                          <button
+                            type="button"
+                            key={item.question.id}
+                            className={`pt-street-row ${isActive ? 'active' : ''}`}
+                            onClick={() => handleSelectStreetQuestion(item.question)}
+                          >
+                            <div className="pt-street-row-info">
+                              <strong>{item.streetName}</strong>
+                              {item.timeWindow && <small>{item.timeWindow}</small>}
+                            </div>
+                            <span className={`pt-time-badge ${isFull ? 'full' : isLow ? 'low' : 'open'}`}>
+                              {isFull ? 'Full' : item.total > 0 ? `${item.remaining} left` : 'Open'}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {slotStats.total > 0 && (
                   <>
                     <div className="pt-remaining">
@@ -605,7 +780,13 @@ export const PaxTecumLandingPage: React.FC = () => {
                       </span>
                     </div>
                     <div className="pt-progress-label">
-                      <span>{activeDateConfig ? `${formatDatePill(activeDateConfig.date)} availability` : 'Visitation availability'}</span>
+                      <span>
+                        {isPerStreetMode && activeStreetLabel && activeDateConfig
+                          ? `${activeStreetLabel} · ${formatDatePill(activeDateConfig.date)}`
+                          : activeDateConfig
+                          ? `${formatDatePill(activeDateConfig.date)} availability`
+                          : 'Visitation availability'}
+                      </span>
                       <b>{slotStats.percent}% reserved</b>
                     </div>
                     <div className="pt-progress-track">
@@ -645,7 +826,7 @@ export const PaxTecumLandingPage: React.FC = () => {
                           type="button"
                           key={slot.id}
                           disabled={isFull}
-                          onClick={() => handleSelectSlot(activeDateConfig.date, slot.id)}
+                          onClick={() => handleSelectSlot(appointmentQuestion!.id, activeDateConfig.date, slot.id)}
                           className="pt-time-row"
                         >
                           <div className="pt-time-row-main">
@@ -669,7 +850,12 @@ export const PaxTecumLandingPage: React.FC = () => {
                   className={`pt-button pt-button-dark ${availabilityMeta.tone === 'full' ? 'pt-button-disabled' : ''}`}
                   to={registerHref}
                 >
-                  {availabilityMeta.tone === 'full' ? 'Selected date full' : PAX_TECUM_2026.registration.primaryCta} <Arrow />
+                  {availabilityMeta.tone === 'full'
+                    ? isPerStreetMode
+                      ? 'Selected street full'
+                      : 'Selected date full'
+                    : PAX_TECUM_2026.registration.primaryCta}{' '}
+                  <Arrow />
                 </Link>
                 <p className="pt-data-note">
                   Household addresses and contact numbers remain private and are reviewed only by authorized Ministry organizers.
@@ -729,7 +915,7 @@ export const PaxTecumLandingPage: React.FC = () => {
               <h3>Pax Tecum 2026</h3>
               <span>{PAX_TECUM_2026.brand.ministryName}</span>
               <span>{PAX_TECUM_2026.brand.parishName}</span>
-              <span>December 25, 26, 28, and 29, 2026</span>
+              <span>December 26, 28, and 29, 2026</span>
             </div>
           </div>
           <div className="pt-footer-bottom">
