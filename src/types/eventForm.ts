@@ -32,6 +32,8 @@ export interface EventForm {
   confirmationMessage?: string
   allowEditResponse: boolean
   allowMultipleResponses: boolean
+  allowPublicResponseLookup?: boolean
+  publicLookupButtonLabel?: string
   createdByUid: string
   createdByName?: string
   createdAt?: Timestamp | FieldValue | string

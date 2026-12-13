@@ -40,6 +40,7 @@ export const EventFormResponsesModal: React.FC<EventFormResponsesModalProps> = (
   const [membersList, setMembersList] = useState<Member[]>([])
   const [membersMap, setMembersMap] = useState<Record<string, string>>({})
   const [searchTerm, setSearchTerm] = useState('')
+  const [copiedNamesCount, setCopiedNamesCount] = useState<number | null>(null)
   const [activeTab, setActiveTab] = useState<'responded' | 'pending' | 'all'>('responded')
   const [orderFilter, setOrderFilter] = useState<string>('all')
   const [appointmentSlotFilter, setAppointmentSlotFilter] = useState<string>('all')
@@ -811,6 +812,58 @@ export const EventFormResponsesModal: React.FC<EventFormResponsesModalProps> = (
     )
   }
 
+  const handleCopyRespondedNicknames = async () => {
+    if (responses.length === 0) return
+    const membersById = new Map<string, Member>()
+    membersList.forEach(m => membersById.set(m.id, m))
+
+    const memberQ = questions.find(q => q.type === 'member_selector')
+    const nameQ = questions.find(q => q.type === 'name_selector')
+
+    const seenKeys = new Set<string>()
+    const names: string[] = []
+
+    responses.forEach(r => {
+      const ansMemberId =
+        memberQ && typeof r.answers?.[memberQ.id] === 'string'
+          ? String(r.answers[memberQ.id]).trim()
+          : ''
+      const member =
+        (ansMemberId ? membersById.get(ansMemberId) : undefined) ||
+        (r.respondentMemberUid ? membersById.get(r.respondentMemberUid) : undefined)
+
+      let label = ''
+      let dedupeKey = ''
+      if (member) {
+        label = member.nickname?.trim() || member.firstName?.trim() || `${member.firstName} ${member.lastName}`.trim()
+        dedupeKey = `member:${member.id}`
+      } else {
+        const raw =
+          (nameQ && r.answers?.[nameQ.id] ? String(r.answers[nameQ.id]) : '') ||
+          r.respondentMemberName ||
+          'Participant'
+        label = raw.replace(/\s*\([^)]*\)/g, '').trim() || 'Participant'
+        dedupeKey = `name:${label.toLowerCase()}`
+      }
+
+      if (!seenKeys.has(dedupeKey)) {
+        seenKeys.add(dedupeKey)
+        names.push(label)
+      }
+    })
+
+    names.sort((a, b) => a.localeCompare(b))
+    const text = `${form.title} — Responded (${names.length}):\n${names.map((n, i) => `${i + 1}. ${n}`).join('\n')}`
+
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedNamesCount(names.length)
+      window.setTimeout(() => setCopiedNamesCount(null), 2500)
+    } catch (err) {
+      console.error('Failed to copy responded names:', err)
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200">
       <div className="bg-white w-full max-w-6xl h-[94vh] sm:h-[88vh] rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-slate-200/80 animate-in fade-in zoom-in-95 duration-150">
@@ -849,6 +902,16 @@ export const EventFormResponsesModal: React.FC<EventFormResponsesModalProps> = (
               disabled={responses.length === 0}
             >
               Export PDF
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
+              className="sm:text-xs px-2.5 sm:px-3.5 py-1.5"
+              onClick={handleCopyRespondedNicknames}
+              disabled={responses.length === 0}
+              title="Copy numbered list of responded nicknames to clipboard"
+            >
+              {copiedNamesCount !== null ? `✓ Copied (${copiedNamesCount})` : 'Copy Names'}
             </Button>
             <Button
               variant="secondary"

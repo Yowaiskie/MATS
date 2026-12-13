@@ -7,11 +7,22 @@ import type {
   VisibilityCondition
 } from '@/types/eventForm'
 
+interface ImportSuggestedSettings {
+  allowPublicResponseLookup?: boolean
+  publicLookupButtonLabel?: string
+  allowMultipleResponses?: boolean
+  allowEditResponse?: boolean
+}
+
 interface ImportQuestionsModalProps {
   isOpen: boolean
   onClose: () => void
   eventId: string
-  onImport: (newQuestions: EventFormQuestion[], replaceExisting: boolean) => void
+  onImport: (
+    newQuestions: EventFormQuestion[],
+    replaceExisting: boolean,
+    suggestedSettings?: ImportSuggestedSettings
+  ) => void
 }
 
 type TabMode = 'templates' | 'csv' | 'paste'
@@ -47,7 +58,7 @@ export const ImportQuestionsModal: React.FC<ImportQuestionsModalProps> = ({
 
   // 1-Click Templates definition
   const getTemplateQuestions = (
-    templateType: 'altar_server_eval' | 'general_survey' | 'pax_tecum_2026'
+    templateType: 'altar_server_eval' | 'general_survey' | 'pax_tecum_2026' | 'monito_monita_wishlist'
   ): ParsedQuestionPreview[] => {
     if (templateType === 'pax_tecum_2026') {
       const paxTecumSchedules: Array<{
@@ -234,6 +245,52 @@ export const ImportQuestionsModal: React.FC<ImportQuestionsModalProps> = ({
             }
           ]
         }))
+      ]
+    }
+
+    if (templateType === 'monito_monita_wishlist') {
+      return [
+        {
+          question: 'Pangalan ng Altar Server',
+          description: 'Piliin ang pangalan mo mula sa listahan ng mga aktibong Altar Server.',
+          type: 'member_selector',
+          required: true,
+        },
+        {
+          question: 'Wish #1 (Top Priority)',
+          description: 'Pinaka-gusto mong matanggap sa Monito-Monita.',
+          placeholder: 'hal. White Polo Shirt (Size M) o Tumbler',
+          type: 'short_text',
+          required: true,
+        },
+        {
+          question: 'Wish #2 (Alternative)',
+          description: 'Pangalawang pagpipilian ng nakabunot sa iyo.',
+          placeholder: 'hal. Scented Candle, Cap, o Powerbank',
+          type: 'short_text',
+          required: true,
+        },
+        {
+          question: 'Wish #3 (Alternative)',
+          description: 'Pangatlong pagpipilian ng nakabunot sa iyo.',
+          placeholder: 'hal. Socks, Desk Organizer, o Gift Certificate',
+          type: 'short_text',
+          required: true,
+        },
+        {
+          question: 'Preferred Size / Color / Notes (Optional)',
+          description: 'Ilagay ang shirt/shoe size, paboritong kulay, o bawal/allergies kung meron.',
+          placeholder: 'hal. Size Large, prefer black/navy blue',
+          type: 'short_text',
+          required: false,
+        },
+        {
+          question: 'Product Link / Reference (Optional)',
+          description: 'Puwedeng mag-paste ng Shopee, Lazada, o TikTok Shop link (clickable sa View Wishlist).',
+          placeholder: 'https://...',
+          type: 'short_text',
+          required: false,
+        },
       ]
     }
 
@@ -489,7 +546,11 @@ export const ImportQuestionsModal: React.FC<ImportQuestionsModalProps> = ({
   }
 
   // Confirm import
-  const handleConfirmImport = (itemsToImport: ParsedQuestionPreview[]) => {
+  const handleConfirmImport = (
+    itemsToImport: ParsedQuestionPreview[],
+    suggestedSettings?: ImportSuggestedSettings,
+    forceReplace?: boolean
+  ) => {
     if (itemsToImport.length === 0) return
 
     const now = Date.now()
@@ -532,7 +593,7 @@ export const ImportQuestionsModal: React.FC<ImportQuestionsModalProps> = ({
       }
     })
 
-    onImport(converted, replaceExisting)
+    onImport(converted, forceReplace ?? replaceExisting, suggestedSettings)
     onClose()
   }
 
@@ -613,6 +674,46 @@ export const ImportQuestionsModal: React.FC<ImportQuestionsModalProps> = ({
             </p>
 
             <div className="grid grid-cols-1 gap-3">
+              {/* Monito-Monita / Christmas Wishlist */}
+              <div className="p-4 rounded-2xl bg-rose-50/70 border border-rose-200/90 flex flex-col justify-between gap-3 hover:bg-rose-50 transition">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-rose-600 text-white font-black text-[10px] uppercase tracking-wide">
+                      Christmas Party
+                    </span>
+                    <h4 className="font-black text-slate-900 text-sm">
+                      Monito-Monita / Christmas Wishlist (6 Questions)
+                    </h4>
+                  </div>
+                  <p className="text-slate-600 text-xs leading-relaxed">
+                    Includes <strong>Pangalan ng Altar Server</strong> (Member Selector), <strong>Top 3 Wishes</strong>, <strong>Size / Color Notes</strong>, and <strong>Clickable Product Link</strong>. Automatically sets <strong>1 Response Only</strong>, <strong>No Self-Edit</strong>, and enables <strong>View Wishlist</strong>.
+                  </p>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-rose-100">
+                  <span className="text-[11px] font-bold text-rose-700">
+                    6 Questions • 1 Response Only • View Wishlist ON
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleConfirmImport(
+                        getTemplateQuestions('monito_monita_wishlist'),
+                        {
+                          allowPublicResponseLookup: true,
+                          publicLookupButtonLabel: 'View Wishlist',
+                          allowMultipleResponses: false,
+                          allowEditResponse: false,
+                        },
+                        true
+                      )
+                    }
+                    className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-bold rounded-xl text-xs cursor-pointer shadow-xs transition"
+                  >
+                    Load This Template
+                  </button>
+                </div>
+              </div>
+
               {/* Pax Tecum 2026 House-to-House Schedule */}
               <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/90 flex flex-col justify-between gap-3 hover:bg-emerald-50 transition">
                 <div className="space-y-1">
