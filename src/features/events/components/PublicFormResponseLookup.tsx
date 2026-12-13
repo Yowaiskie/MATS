@@ -77,6 +77,7 @@ export const PublicFormResponseLookup: React.FC<PublicFormResponseLookupProps> =
 }) => {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedResponseId, setSelectedResponseId] = useState<string | null>(null)
+  const [copiedCount, setCopiedCount] = useState<number | null>(null)
 
   const memberById = useMemo(() => {
     const map = new Map<string, Member>()
@@ -186,6 +187,20 @@ export const PublicFormResponseLookup: React.FC<PublicFormResponseLookupProps> =
     [sortedQuestions, nameQuestionIds]
   )
 
+  const handleCopyNicknames = async () => {
+    if (entries.length === 0) return
+    const text = `${titleLabel} — Responded (${entries.length}):\n${entries
+      .map((e, i) => `${i + 1}. ${e.nickname}`)
+      .join('\n')}`
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedCount(entries.length)
+      window.setTimeout(() => setCopiedCount(null), 2500)
+    } catch (err) {
+      console.error('Failed to copy names:', err)
+    }
+  }
+
   return (
     <div className="bg-white/95 backdrop-blur-2xl rounded-2xl sm:rounded-3xl shadow-xl p-5 sm:p-7 border border-white/80 ring-1 ring-slate-900/5 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -195,16 +210,28 @@ export const PublicFormResponseLookup: React.FC<PublicFormResponseLookupProps> =
             Search the name or nickname of the person you drew to see their submitted wishlist.
           </p>
         </div>
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={loading}
-            className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-50 transition cursor-pointer"
-          >
-            {loading ? 'Refreshing...' : 'Refresh'}
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {entries.length > 0 && (
+            <button
+              type="button"
+              onClick={handleCopyNicknames}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition cursor-pointer"
+              title="Copy numbered list of responded nicknames to clipboard"
+            >
+              {copiedCount !== null ? `✓ Copied (${copiedCount})` : 'Copy Names'}
+            </button>
+          )}
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={loading}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-50 transition cursor-pointer"
+            >
+              {loading ? 'Refreshing...' : 'Refresh'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Selected Participant Wishlist Card */}

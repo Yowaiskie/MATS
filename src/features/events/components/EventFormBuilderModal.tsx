@@ -439,7 +439,28 @@ export const EventFormBuilderModal: React.FC<EventFormBuilderModalProps> = ({
     setActiveQuestionId(newId)
   }
 
-  const handleImportQuestions = (newQuestions: EventFormQuestion[], replaceExisting: boolean) => {
+  const handleImportQuestions = (
+    newQuestions: EventFormQuestion[],
+    replaceExisting: boolean,
+    suggestedSettings?: {
+      allowPublicResponseLookup?: boolean
+      publicLookupButtonLabel?: string
+      allowMultipleResponses?: boolean
+      allowEditResponse?: boolean
+    }
+  ) => {
+    if (suggestedSettings?.allowPublicResponseLookup !== undefined) {
+      setAllowPublicResponseLookup(suggestedSettings.allowPublicResponseLookup)
+    }
+    if (suggestedSettings?.publicLookupButtonLabel) {
+      setPublicLookupButtonLabel(suggestedSettings.publicLookupButtonLabel)
+    }
+    if (suggestedSettings?.allowMultipleResponses !== undefined) {
+      setAllowMultipleResponses(suggestedSettings.allowMultipleResponses)
+    }
+    if (suggestedSettings?.allowEditResponse !== undefined) {
+      setAllowEditResponse(suggestedSettings.allowEditResponse)
+    }
     if (replaceExisting) {
       setQuestions(newQuestions.map((q, i) => ({ ...q, order: i })))
       setActiveQuestionId(newQuestions[0]?.id || null)

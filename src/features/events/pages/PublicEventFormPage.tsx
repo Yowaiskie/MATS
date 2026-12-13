@@ -241,11 +241,13 @@ export const PublicEventFormPage: React.FC = () => {
         setForm(formData)
 
         // Check local browser duplicate guard for single-response public forms
+        let parsedLocalSubmission: LocalSubmissionRecord | null = null
         if (!formData.allowMultipleResponses) {
           try {
             const rawSaved = localStorage.getItem(getLocalSubmissionKey(formData.id))
             if (rawSaved) {
-              setLocalSubmission(JSON.parse(rawSaved) as LocalSubmissionRecord)
+              parsedLocalSubmission = JSON.parse(rawSaved) as LocalSubmissionRecord
+              setLocalSubmission(parsedLocalSubmission)
             } else {
               setLocalSubmission(null)
             }
@@ -325,6 +327,30 @@ export const PublicEventFormPage: React.FC = () => {
               staleTime: 1000 * 30
             })
             setFormResponses(existingResponses)
+
+            // If an officer reset/deleted this device's previous response, auto-unlock local submission guard
+            if (parsedLocalSubmission) {
+              const stillExists = existingResponses.some(
+                r => r.trackingNumber === parsedLocalSubmission!.trackingNumber
+              )
+              if (!stillExists) {
+                try {
+                  localStorage.removeItem(getLocalSubmissionKey(realFormId))
+                } catch {}
+                parsedLocalSubmission = null
+                setLocalSubmission(null)
+              }
+            }
+
+            // If user/device already submitted on a single-response form with public lookup enabled, default to Lookup tab
+            if (needsPublicLookup && !formData.allowMultipleResponses) {
+              const hasAuthPrev = Boolean(
+                user?.uid && existingResponses.some(r => r.respondentMemberUid === user.uid)
+              )
+              if (hasAuthPrev || Boolean(parsedLocalSubmission)) {
+                setPublicViewMode('lookup')
+              }
+            }
           } catch (err) {
             console.error('Failed to load form responses:', err)
           }
@@ -554,7 +580,11 @@ export const PublicEventFormPage: React.FC = () => {
   }
 
   // Check if current public device already submitted on a single-response form
-  if (!user && localSubmission && form && !form.allowMultipleResponses && !submittedTrackingNumber) {
+  const isDeviceLockedSingleResponse = Boolean(
+    !user && localSubmission && form && !form.allowMultipleResponses && !submittedTrackingNumber
+  )
+
+  if (localSubmission && isDeviceLockedSingleResponse && !form?.allowPublicResponseLookup) {
     return (
       <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center p-4 font-sans relative overflow-hidden">
         <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -606,7 +636,11 @@ export const PublicEventFormPage: React.FC = () => {
       ? formResponses.find(r => r.respondentMemberUid === user.uid)
       : null
 
-  if (userPreviousResponse && !existingTrackingNumber && !submittedTrackingNumber) {
+  const isUserLockedSingleResponse = Boolean(
+    userPreviousResponse && !existingTrackingNumber && !submittedTrackingNumber
+  )
+
+  if (userPreviousResponse && isUserLockedSingleResponse && !form?.allowPublicResponseLookup) {
     return (
       <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center p-4 font-sans relative overflow-hidden">
         <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -1418,6 +1452,55 @@ export const PublicEventFormPage: React.FC = () => {
             loading={refreshingLookup}
             onRefresh={handleRefreshLookupResponses}
           />
+        ) : form.allowPublicResponseLookup && (isDeviceLockedSingleResponse || isUserLockedSingleResponse) ? (
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-200/80 text-center space-y-5">
+            <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto border border-emerald-100">
+              <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-black text-slate-900">Response Already Submitted</h2>
+              <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
+                This form is limited to 1 response per participant and cannot be edited directly. If you need to update your entry, please ask an officer to reset your response.
+              </p>
+              {localSubmission?.trackingNumber && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 mt-1">
+                  <span>Reference:</span>
+                  <span className="font-mono text-indigo-700">{localSubmission.trackingNumber}</span>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+              {userPreviousResponse && form.allowEditResponse && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const prevAns = userPreviousResponse.answers || {}
+                    setAnswers(prevAns)
+                    setExistingTrackingNumber(userPreviousResponse.trackingNumber)
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                  }}
+                  className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-sm"
+                >
+                  Edit Your Response
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setPublicViewMode('lookup')
+                  handleRefreshLookupResponses()
+                }}
+                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-md shadow-indigo-500/20 flex items-center gap-1.5"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+                </svg>
+                <span>Open {form.publicLookupButtonLabel?.trim() || 'View Wishlist'}</span>
+              </button>
+            </div>
+          </div>
         ) : (
           <>
         {/* Active Edit Mode Banner */}
